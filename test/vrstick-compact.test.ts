@@ -111,7 +111,7 @@ test('单轮盘模式不依赖左轴首帧，右杆离散输入在候选刷新�
   assert.deepEqual(actions, [{ kind: 'select', index: itemAt(words, 1).index }]);
 });
 
-test('单轮盘模式下空闲摇杆持续推住也能打字、移动光标、用握把发送和听写', () => {
+test('单轮盘模式下空闲摇杆持续推住也能打字、移动光标、用握把发送和语音输入', () => {
   for (const swapSticks of [true, false])
     for (const swapButtons of [true, false]) {
       const voice: VoiceCommand[] = [];

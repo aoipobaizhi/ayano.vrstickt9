@@ -1,5 +1,7 @@
 import type { MainContext, XrHandle } from '@konkon-lab/foxpanel-sdk';
 import { createInput, isKeyboard } from './input.ts';
+import { connectAssist, sameCandidates, sameDraft } from './adapter.ts';
+import type { InputAction } from './input.ts';
 import type { InputFlow, InputKeyboard, HudModel, VoiceCommand } from './input.ts';
 import { createDepth, trackedHands } from './depth.ts';
 import { readConfig, isRecord } from './types.ts';
@@ -21,6 +23,7 @@ interface Session {
   handMask: number;
   compactVisible: boolean;
   source?: 'missing' | 'analog' | 'unbound';
+  replacing?: { before: Keyboard; text: string; when: number; queue: InputAction[] };
 }
 
 interface Speech {
@@ -90,12 +93,17 @@ export function start(ctx: MainContext, clock: Clock): void {
     instantSend: splitGrips ? config.rightHoldSend !== true : config.instantSend !== false,
     sendMs: splitGrips ? config.rightHoldMs : config.sendMs
   };
-  ctx.log?.('VRStick 1.0.1 ' + JSON.stringify(controls));
+  ctx.log?.('VRStick 1.0.2 ' + JSON.stringify(controls));
   const strength = config.vibration !== undefined
     ? Math.min(100, Math.max(0, config.vibration)) / 100 : .3;
   const kb = ctx.relay.use('keyboard');
   const panels = ctx.relay.use('panels');
   let session: Session | null = null;
+  const assist = connectAssist(ctx.relay.use('input-assist'), () => {
+    if (!session) return;
+    delete session.replacing;
+    session.flow?.refreshAssist();
+  });
   let previous: string | null = null;
   let disposed = false;
   let hasT9 = false;
@@ -248,6 +256,7 @@ export function start(ctx: MainContext, clock: Clock): void {
     const live = () => session === current && selected() && current.tracking;
     const flow = current.flow = createInput({
       ...controls,
+      assist,
       clock: nowMs,
       dark, showKeyGuide,
       setSetting(key,value) {
@@ -306,10 +315,31 @@ export function start(ctx: MainContext, clock: Clock): void {
         current.hud = hud;
         publish();
       },
-      act(action) {
+      act(action, snapshot, replace) {
         const state = keyboard(kb.state);
-        if (!state || !live() || current.hud?.quick || speech || state.dictating || state.settings?.pinMessage) return;
+        if (!state || !live() || current.hud?.quick || speech || state.dictating || state.settings?.pinMessage) return false;
+        if (current.replacing && clock.now() - current.replacing.when >= 1500) delete current.replacing;
+        if (current.replacing) {
+          const { queue } = current.replacing;
+          if (action.kind === 'key' && /^Key[ADGJMPTW]$/.test(action.code) && queue.length < 36) {
+            queue.push(action);
+            return true;
+          }
+          if (action.kind === 'key' && (action.code === 'Backspace' || action.code === 'Delete')) delete current.replacing;
+          return false;
+        }
+        if (snapshot && (!assist.state || state.status !== 'ready' || !sameDraft(state, snapshot) ||
+            !sameCandidates(state, snapshot))) return false;
+        if (replace) {
+          // 外部词没有引擎下标。先取消这一段拼音，等宿主确认正文不变再插入。
+          if (!snapshot || action.kind !== 'text' || !assist.state?.lexicons || !state.composition) return false;
+          current.replacing = { before: state, text: action.text, when: clock.now(), queue: [] };
+          kb.tell('act', { kind: 'key', code: 'Delete', shift: false });
+          return true;
+        }
+        if (snapshot && action.kind === 'text' && composing(state)) return false;
         kb.tell('act',action);
+        return true;
       },
       slice: (from,count) => kb.call('candidateSlice',from,count),
       pulse(hand) {
@@ -323,6 +353,7 @@ export function start(ctx: MainContext, clock: Clock): void {
       waitForAxesUntil = 0;
       current.handMask = mask;
       current.tracking = current.bound = false;
+      delete current.replacing;
       current.depth.suspend?.();
       current.compactVisible = false;
       current.depth.hide();
@@ -346,7 +377,10 @@ export function start(ctx: MainContext, clock: Clock): void {
         return;
       }
       const now = clock.now();
-      if (current.tracking && now-current.lastFrame > 250) flow.suspend();
+      if (current.tracking && now-current.lastFrame > 250) {
+        delete current.replacing;
+        flow.suspend();
+      }
       current.tracking = true;
       current.lastFrame = now;
       const rightOnly = entrySet === RIGHT_SET;
@@ -394,6 +428,19 @@ export function start(ctx: MainContext, clock: Clock): void {
       return;
     }
     if (!session) enter();
+    const pending = session?.replacing;
+    if (session && pending) {
+      const { before, text, when, queue } = pending;
+      const same = state && clock.now() - when < 1500 && session.tracking && session.bound &&
+        !session.hud?.quick && !speech && assist.state?.lexicons && sameDraft(state, before);
+      if (same && state && sameCandidates(state, before)) return;
+      delete session.replacing;
+      if (same && !composing(state)) {
+        kb.tell('act', { kind: 'text', text });
+        for (const digit of queue) kb.tell('act', digit);
+        return;
+      }
+    }
     // 等待用户确认当前输入，再切换到九宫格。
     if (!session) return;
     if (state && pack && !session.target && !composing(state)) {

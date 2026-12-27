@@ -52,19 +52,19 @@ export default [
     },
   },
   {
-    files: ['ayano.vrstickt9/src/**/*.ts'],
+    files: ['ayano.*/src/**/*.ts'],
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [
-          { regex: '^\\.\\.', message: '组件只导入自己的源码。' },
-          { regex: '^\\./.*(?<!\\.ts)$', message: '相对导入要写完整的 .ts 扩展名。' },
-          { regex: '^(?!\\./|vue$|cordis$|@konkon-lab/foxpanel-sdk$)', message: '组件只能导入自己的文件和宿主提供的模块。' },
+          { regex: '^\\..*(?<!\\.ts)$', message: '相对导入要写完整的 .ts 扩展名。' },
+          { regex: '^(?!\\./[^/]+\\.ts$|\\.\\./\\.\\./components/_shared/[^/]+\\.ts$|@ayano/input-assist$|node:|vue$|cordis$|@konkon-lab/foxpanel-sdk$)', message: '组件只导入自己的文件、共享模块、公开约定和宿主模块。' },
         ],
       }],
     },
   },
   {
-    files: ['ayano.vrstickt9/src/{main,input,depth,layout}.ts'],
+    files: ['ayano.vrstickt9/src/{main,input,adapter,depth,layout}.ts',
+      'ayano.inputassist/src/{main,engine,learning,book-service,book-db}.ts'],
     rules: {
       'no-restricted-globals': ['error', {
         globals: ['setTimeout', 'setInterval', 'setImmediate', 'clearTimeout', 'clearInterval', 'clearImmediate'],

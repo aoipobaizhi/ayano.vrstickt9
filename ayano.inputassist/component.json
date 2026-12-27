@@ -1,0 +1,39 @@
+{
+  "id": "ayano.inputassist",
+  "name": { "zh-Hans": "Ayanoo 输入增强", "en": "Ayanoo Input Assist" },
+  "description": {
+    "zh-Hans": "为支持输入增强的九键面板提供联想、个人学习和词库。三项可单独开关。保存设置后生效，关掉功能会保留本机数据。",
+    "en": "Optional local predictions, personal learning and dictionaries for compatible T9 panels."
+  },
+  "version": "1.0.0",
+  "author": "aoipobaizhi",
+  "license": "MIT",
+  "sdk": "^0.5.0-beta.1",
+  "main": "main.js",
+  "window": "window.js",
+  "process": "own",
+  "icon": "icon.svg",
+  "requires": {
+    "components": { "optional": true }
+  },
+  "provides": {
+    "input-assist": {}
+  },
+  "config": {
+    "type": "object",
+    "dict": {
+      "contextAssist": {
+        "type": "boolean",
+        "meta": { "description": "联想 · 根据前文调整候选，上屏后显示后续词", "default": true }
+      },
+      "personalLearning": {
+        "type": "boolean",
+        "meta": { "description": "个人学习 · 在本机记住确认过的选词，常用词优先", "default": true }
+      },
+      "useLexicons": {
+        "type": "boolean",
+        "meta": { "description": "词库 · 使用自选词条和已启用的词库", "default": true }
+      }
+    }
+  }
+}

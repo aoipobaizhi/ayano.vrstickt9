@@ -55,6 +55,7 @@ export function isHudModel(value: unknown): value is HudModel {
     typeof page === 'number' && Number.isSafeInteger(page) && page >= 1 &&
     integer(value['caret'], Number.MAX_SAFE_INTEGER) &&
     typeof progress === 'number' && progress >= 0 && progress <= 1 &&
+    (value['prediction'] === undefined || typeof value['prediction'] === 'boolean') &&
     (value['spatialHint'] === undefined || typeof value['spatialHint'] === 'boolean') &&
     (value['spatialMenu'] === undefined || typeof value['spatialMenu'] === 'boolean') &&
     (value['handMask'] === undefined || integer(value['handMask'], 3));

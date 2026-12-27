@@ -8,6 +8,7 @@ const output = join(root, 'dist');
 const tar = process.platform === 'win32' ? join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'tar.exe') : 'bsdtar';
 const skip = new Set(['src', 'node_modules', 'package.json']);
 const t9 = 'ayano.vrstickt9';
+const assist = 'ayano.inputassist';
 
 type Data = Record<string, unknown>;
 
@@ -86,10 +87,13 @@ function componentFiles(dir: string, prefix = ''): string[] {
 
 function pack(dir: string): void {
   const { raw, id, version, refs } = manifestOf(dir);
-  const files = id === t9 ? runtimeFiles(dir, raw) : componentFiles(dir);
+  const files = id === t9 ? runtimeFiles(dir, raw)
+    : id === assist ? ['main.js', 'window.js', 'book-worker.js', 'icon.svg', 'LICENSE.md', 'FoxPanel-LICENSE', 'README.md']
+    : componentFiles(dir);
   for (const ref of refs) if (!files.includes(ref)) throw Error(`包内缺少清单引用的文件：${ref}`);
 
-  const name = id === t9 ? `AyanooT9-${version}-FoxPanel-0.5.zip` : id + '.zip';
+  const name = id === t9 ? `AyanooT9-${version}-FoxPanel-0.5.zip`
+    : id === assist ? `AyanooInputAssist-${version}-FoxPanel-0.5.zip` : id + '.zip';
   mkdirSync(output, { recursive: true });
   using stage = mkdtempDisposableSync(join(output, 'component-'));
   const manifest = join(stage.path, 'component.json');

@@ -8,7 +8,7 @@
     "zh-Hans": "拨动摇杆，回中输入拼音。选好词后，按右扳机上屏。长按 B 打开快捷设置。交换 AB 和 XY 后，改为长按 Y。修改本页设置后，点右上角的 ✓ 保存。",
     "en": "Type Pinyin with a thumbstick. Choose a word with the other stick or the face buttons in single-wheel mode, then press the right trigger to confirm."
   },
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "aoipobaizhi",
   "license": "MIT",
   "sdk": "^0.5.0-beta.1",
@@ -17,6 +17,9 @@
   },
   "requires": {
     "vrstickt9-hud": {
+      "optional": true
+    },
+    "input-assist": {
       "optional": true
     },
     "keyboard": {},

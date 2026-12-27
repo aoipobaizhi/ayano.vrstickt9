@@ -127,7 +127,7 @@ const interruptions: [string, (app: ReturnType<typeof timedSetup>) => void][] = 
   ['按 B 取消', (app) => app.cancel()],
   ['面板退出', (app) => app.leave()],
   ['组件卸载', (app) => app.dispose()],
-  ['外部听写开始', (app) => app.kb.update({ dictating: true, dictation: '临时' })],
+  ['外部语音输入开始', (app) => app.kb.update({ dictating: true, dictation: '临时' })],
 ];
 for (const [label, interrupt] of interruptions) {
   test('左扳机长按期间' + label + '，不复制也不补 5', (t) => {
@@ -145,7 +145,7 @@ for (const [label, interrupt] of interruptions) {
 for (const [label, state] of [
   ['空正文', { text: '', caret: 0 }],
   ['仅有未确认拼音', { text: '', caret: 0, composition: 'ni', candidates: [{ text: '你', index: 0 }] }],
-  ['听写中', { dictating: true, dictation: '临时' }],
+  ['语音输入中', { dictating: true, dictation: '临时' }],
 ] satisfies [string, Partial<InputKeyboard>][]) {
   test(label + '时长按左扳机不覆盖剪贴板，不提交也不输入 5', (t) => {
     const { trigger, advance, kb, actions, copies } = timedSetup(t);
@@ -158,7 +158,7 @@ for (const [label, state] of [
   });
 }
 
-test('听写尚未回执、录音中及等待识别时，左扳机均不能复制或输入', (t) => {
+test('语音输入尚未回执、录音中及等待识别时，左扳机均不能复制或输入', (t) => {
   const { trigger, left, kb, advance, copies, actions } = timedSetup(t);
   function hold() {
     trigger(true);
@@ -177,7 +177,7 @@ test('听写尚未回执、录音中及等待识别时，左扳机均不能复�
   assert.deepEqual(actions, [toggle, toggle]);
 });
 
-test('左握按下开始听写，松开停止，临时结果及延迟回写由 IME 处理', async (t) => {
+test('左握按下开始语音输入，松开停止，临时结果及延迟回写由 IME 处理', async (t) => {
   const { left, right, kb, actions, hud, tick } = setup(t);
   left(true);
   left(true);
@@ -256,7 +256,7 @@ for (const [rightHoldMs, expected] of [
   });
 }
 
-test('右握长按时按左握取消发送，松开双手后左握仍能独立听写', (t) => {
+test('右握长按时按左握取消发送，松开双手后左握仍能独立使用语音输入', (t) => {
   const { left, right, kb, actions, advance, hud } = timedSetup(t, { rightHoldSend: true });
   for (const elapsed of [400, 800]) {
     right(true);
@@ -355,7 +355,7 @@ test('旧双握长按仅使用 sendMs，关闭右握长按不会变成点按发�
   assert.deepEqual(actions, [send]);
 });
 
-test('左握听写期间右握无效，松开左右握把都不会发送', async (t) => {
+test('左握语音输入期间右握无效，松开左右握把都不会发送', async (t) => {
   const { left, right, kb, actions } = setup(t);
   left(true);
   await settle();
@@ -369,7 +369,7 @@ test('左握听写期间右握无效，松开左右握把都不会发送', async
   assert.deepEqual(actions, [toggle, toggle]);
 });
 
-test('外部已开启听写时，握把、跟踪丢失及退出均不接管或发送', async (t) => {
+test('外部已开启语音输入时，握把、跟踪丢失及退出均不接管或发送', async (t) => {
   const { left, right, loseTracking, leave, actions } = setup(t, { dictating: true });
   left(true);
   right(true);
@@ -381,7 +381,7 @@ test('外部已开启听写时，握把、跟踪丢失及退出均不接管或�
   assert.deepEqual(actions, []);
 });
 
-test('未选词或听写服务不可用时，不启动听写', async (t) => {
+test('未选词或识别服务不可用时，不启动语音输入', async (t) => {
   for (const state of [
     { composition: 'ni' },
     { candidates: [{ text: '你', index: 0 }] },
@@ -413,7 +413,7 @@ test('左握瞬按，开始状态延迟到达时也只停止一次', async (t) =
   assert.deepEqual(actions, [toggle, toggle]);
 });
 
-test('听写服务提前结束时，松开左握不会反向开启麦克风', async (t) => {
+test('识别服务提前结束时，松开左握不会反向开启麦克风', async (t) => {
   const { left, kb, actions } = setup(t);
   left(true);
   await settle();
@@ -430,7 +430,7 @@ for (const [label, exit] of [
   ['面板退出', 'leave'],
   ['组件卸载', 'dispose'],
 ] as const) {
-  test(label + '后不能启动听写，受控会话只停止一次', async (t) => {
+  test(label + '后不能启动语音输入，受控会话只停止一次', async (t) => {
     for (const started of [false, true]) {
       const app = setup(t);
       if (started) {

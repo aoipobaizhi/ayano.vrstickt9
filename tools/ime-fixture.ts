@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { PadInput } from '@konkon-lab/foxpanel-sdk';
 import { isHudModel } from '../ayano.vrstickt9/src/display-guards.ts';
 import type { Hand, InputKeyboard } from '../ayano.vrstickt9/src/input.ts';
@@ -17,13 +19,14 @@ export const keyboard = {
   lang: pack.id,
 };
 
-const built: unknown = await import(new URL('../ayano.vrstickt9/main.js', import.meta.url).href);
+const entries = process.env['AYANO_TEST_COMPONENTS'] ?? join(import.meta.dirname, '..');
+const built: unknown = await import(pathToFileURL(join(entries, 'ayano.vrstickt9/main.js')).href);
 
 function isPlugin(value: unknown): value is { name: string; apply(context: object): void } {
   return isRecord(value) && value['name'] === 'ayano.vrstickt9' && typeof value['apply'] === 'function';
 }
 
-// 听写的开始和结束共用一个指令，按键和宿主回执要能独立推进。
+// 语音输入的开始和结束共用一个指令，按键和宿主回执要能独立推进。
 function remote<State extends object>(state: State) {
   const listeners = new Set<(value: State) => void>();
   return {
@@ -47,7 +50,7 @@ interface TrackingFrame {
   actions: Record<string, Partial<Record<Hand, { x: number; y: number; bound: boolean }>>>;
 }
 
-export function createHost(state: TestKeyboard, config: TestConfig, onAction?: (action: unknown) => void) {
+export function createHost(state: TestKeyboard, config: TestConfig, onAction?: (action: unknown) => void, assist?: object) {
   assert.ok(isRecord(built));
   const plugin = built['default'];
   assert.ok(isPlugin(plugin));
@@ -101,7 +104,10 @@ export function createHost(state: TestKeyboard, config: TestConfig, onAction?: (
       logs.push(line);
     },
     app: { clipboard },
-    relay: { use: (name: string) => (name === 'keyboard' ? kb : panels) },
+    relay: {
+      use: (name: string) => name === 'keyboard' ? kb : name === 'input-assist' ?
+        assist ?? { state: null, watch() {} } : panels,
+    },
     xr: { acquire: () => handle },
     bus: {
       on(channel: string, fn: (event: PadInput) => void) {

@@ -1,4 +1,4 @@
-// 运行时只保留七个 ES 模块。类型、时钟适配和消息校验由构建器内联。
+// 两个组件各自构建。九键入口不能捆入输入增强的实现。
 import { build, type Plugin } from 'esbuild';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -38,10 +38,20 @@ for (const file of result.outputFiles) {
 const tag = refreshVrstickImports(dir, component.version);
 console.log('AyanooT9 · ES2023 · ' + tag);
 
+const enhancement = join(root, 'ayano.inputassist');
+for (const entry of ['main', 'book-worker', 'window']) {
+  await build({
+    ...options, absWorkingDir: root, platform: entry === 'window' ? 'browser' : 'node',
+    entryPoints: [join(enhancement, 'src', entry + '.ts')], external: ['vue', 'cordis'],
+    outfile: join(enhancement, entry + '.js'),
+  });
+}
+console.log('Ayanoo Input Assist · ES2023');
+
 if (!process.argv.includes('--component')) {
   const output = await build({
     ...options, absWorkingDir: root, platform: 'browser', write: false,
-    entryPoints: [join(src, 'preview.ts')], treeShaking: false,
+    entryPoints: [join(root, 'tools', 'preview-base.ts')], treeShaking: false,
   });
   const script = output.outputFiles[0]?.text;
   if (!script || /<\/script/i.test(script)) throw Error('离线练习脚本无法嵌入');
@@ -56,4 +66,20 @@ if (!process.argv.includes('--component')) {
   mkdirSync(dist, { recursive: true });
   writeFileSync(join(dist, 'VRStick-Quest.html'), html);
   console.log('dist/VRStick-Quest.html');
+  const practice = await build({
+    ...options, absWorkingDir: root, platform: 'browser', write: false,
+    entryPoints: [join(root, 'tools', 'preview-assist.ts')],
+  });
+  const extra = practice.outputFiles[0]?.text;
+  if (!extra || /<\/script/i.test(extra)) throw Error('增强练习脚本无法嵌入');
+  const styles = readFileSync(join(root, 'tools', 'practice.css'), 'utf8');
+  const panel = readFileSync(join(root, 'tools', 'practice.html'), 'utf8');
+  const button = '<button type="button" id="open-assist" title="联想、个人学习和词库管理" aria-haspopup="dialog">输入增强</button>';
+  const enhanced = html.replace(script, () => extra)
+    .replace("style-src 'unsafe-inline'", "style-src 'unsafe-inline'; connect-src https://raw.githubusercontent.com")
+    .replace('</style>', () => styles + '</style>')
+    .replace('<div class="switch">', () => button + '<div class="switch">')
+    .replace('<div id="app"></div>', () => panel + '<div id="app"></div>');
+  writeFileSync(join(dist, 'VRStick-Quest-Assist.html'), enhanced);
+  console.log('dist/VRStick-Quest-Assist.html');
 }

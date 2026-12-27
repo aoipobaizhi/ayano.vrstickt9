@@ -253,7 +253,7 @@ function renderQuick(byId: ById, dark: boolean, quick: QuickModel, swapButtons: 
 const isSymbols = (mode: InputMode | AuxMode) => mode === 'symbols' || mode === 'symbols2';
 const isAux = (vm: HudModel) => vm.auxMode === 'digits' || isSymbols(vm.auxMode);
 // 左上角显示回中后要切换到的模式，辅助盘轮心仍显示当前模式。
-const modeKey = (vm: HudModel) => isSymbols(vm.auxMode) ? MODES.digits : MODES.symbols;
+const modeKey = (vm: HudModel) => isSymbols(vm.auxMode) || (vm.prediction && !vm.candidateBar) ? MODES.digits : MODES.symbols;
 const composing = (vm: HudModel) => !!vm.composition || (!isAux(vm) && vm.right.length > 0);
 
 type ActionLabel = keyof typeof ACTIONS;
@@ -261,7 +261,7 @@ type ActionPair = readonly [ActionLabel, ActionLabel];
 
 function guideLabels(scope: ShadowRoot, vm: HudModel) {
   const hasCode = composing(vm);
-  const select: ActionPair = vm.candidateBar ? ['上一词','下一词'] : ['上页','下页'];
+  const select: ActionPair = vm.candidateBar || vm.prediction ? ['上一词','下一词'] : ['上页','下页'];
   const nav: ActionPair = vm.mode === 'digits' || vm.auxMode === 'digits' ? ['9','0'] :
     hasCode ? select : ['左移','右移'];
   const edit: ActionPair = ['退格','取消'];
@@ -510,7 +510,7 @@ function updateWheel(group: SVGGElement, vm: HudModel, entry: boolean) {
   if (entry) {
     updateHub(group, t9 ? GROUPS[5] : vm.center, t9 ? '5' : mode === 'symbols2' ? '符号 2' : '');
   } else {
-    const title = keys ? '空格' : '选词';
+    const title = keys ? '空格' : vm.prediction ? '联想' : '选词';
     const note = keys ? MODES[mode] : (vm.more || vm.page > 1) ? `第 ${vm.page} 页` : '';
     updateHub(group, title, note);
   }
@@ -536,6 +536,7 @@ interface CandidateCell {
 
 function updateStrip(byId: ById, vm: HudModel, showCandidateList: boolean, layoutChanged: boolean) {
   const strip = byId('strip');
+  strip.setAttribute('aria-label', vm.prediction ? '联想词' : '候选词');
   const bar = !!vm.candidateBar;
   const visible = (bar || showCandidateList) && !isAux(vm) && vm.right.length && !vm.voicePhase && !vm.dictation;
   strip.style.display = visible ? '' : 'none';
@@ -644,7 +645,7 @@ function renderEditor(byId: ById, vm: HudModel) {
 // 拼音归输入过程所有。切换整页候选、选词、翻页都不会把候选文字写进正文。
 function renderPreedit(byId: ById, vm: HudModel) {
   const transcript = vm.dictation || '';
-  const spelling = transcript ? '' : vm.composition || '';
+  const spelling = transcript ? '' : vm.prediction ? '联想' : vm.composition || '';
   const group = byId('preedit'), code = byId('composition'), speech = byId('dictation');
   const strip = byId('strip'), frame = find(strip, '.frost');
   const joined = !!spelling && strip.style.display !== 'none';
@@ -822,7 +823,7 @@ export function mountHud(root: HTMLElement, { layout, opacity = .94, highlight: 
       renderLayerHint(byId('layer-bubble'), vm, hands);
     }
     if (changed('guide', vm.copyNote, vm.swapButtons, vm.mode, vm.candidateBar, vm.instantSend, vm.splitGrips,
-      vm.auxMode, composing(vm))) guideLabels(scope,vm);
+      vm.auxMode, composing(vm), vm.prediction)) guideLabels(scope,vm);
     const held = quick ? [] : vm.heldKeys ?? [];
     if (changed('held', ...held)) {
       scope.querySelectorAll<SVGGElement>('.key-guide [data-key]').forEach(node => {
@@ -830,7 +831,7 @@ export function mountHud(root: HTMLElement, { layout, opacity = .94, highlight: 
       });
     }
     const entryChanged = changed('entry', vm.mode, vm.center, modeKey(vm), ...vm.left);
-    const choicesChanged = changed('choices', vm.auxMode, vm.page, vm.more, vm.candidateBar, vm.splitGrips, ...vm.right);
+    const choicesChanged = changed('choices', vm.auxMode, vm.page, vm.more, vm.candidateBar, vm.splitGrips, vm.prediction, ...vm.right);
     if (changed('swap', vm.swapSticks, vm.candidateBar)) {
       const single = !!vm.candidateBar;
       const entry = vm.swapSticks ? 'right' : 'left';
@@ -877,7 +878,7 @@ export function mountHud(root: HTMLElement, { layout, opacity = .94, highlight: 
       updateStrip(byId, vm, showCandidateList, choicesChanged || listChanged);
     }
     if (changed('editor', vm.text, vm.caret, vm.ready, vm.splitGrips)) renderEditor(byId, vm);
-    if (changed('preedit', vm.composition, vm.dictation, byId('strip').style.display)) renderPreedit(byId, vm);
+    if (changed('preedit', vm.composition, vm.dictation, vm.prediction, byId('strip').style.display)) renderPreedit(byId, vm);
     if (changed('status', vm.layerWheel, vm.copyNote, vm.feedback, vm.voicePhase, !!vm.text, composing(vm), vm.swapSticks,
       vm.rightDeclared, vm.rightAnalog) || choicesChanged || listChanged) renderStatus(byId, vm, hands);
     if (changed('progress', vm.progress, vm.layerWheel)) {

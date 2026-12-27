@@ -31,6 +31,9 @@
     "noUncheckedIndexedAccess": true,
     "noPropertyAccessFromIndexSignature": true,
     "paths": {
+      "@ayano/input-assist": [
+        "./sdk/index.ts"
+      ],
       "@konkon-lab/foxpanel-sdk": [
         "./vendor/foxpanel/sdk/index.ts"
       ]
@@ -38,6 +41,9 @@
   },
   "include": [
     "ayano.vrstickt9/src/**/*.ts",
+    "ayano.inputassist/src/**/*.ts",
+    "components/_shared/**/*.ts",
+    "sdk/**/*.ts",
     "tools/**/*.ts",
     "test/**/*.ts",
     "eslint.config.ts"

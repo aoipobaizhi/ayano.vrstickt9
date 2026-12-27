@@ -1,9 +1,11 @@
 import { mountHud } from './hud.ts';
 import { createInput } from './input.ts';
+import type { AssistClient } from './adapter.ts';
 import type { AuxMode, Hand, HudModel, InputAction, InputFlow, InputMode, SettingKey, VoiceCommand } from './input.ts';
 import { systemClock } from './clock.ts';
 
 export interface TrainerOptions {
+  assist?: AssistClient | undefined;
   quickButton?: HTMLButtonElement | null;
   onQuick?(open: boolean): void;
   onTheme?(dark: boolean): void;
@@ -60,7 +62,8 @@ const EXAMPLES: Record<string, string> = {
   746854: '手机', 5468426: '今天', 64648426: '明天', 526: '看 蓝 懒',
   9474: '一起', 9664: '用', 234: '北', 8664: '通', 42633: '好的',
   5265426: '看见', 24: '爱 哎 矮', 88: '图 吐', 42: '哈',
-  9426: '小 笑 校', 52: '啦 拉', 884: '推', 8843664: '推动'
+  9426: '小 笑 校 站 线', 52: '啦 拉', 884: '推', 8843664: '推动',
+  336496: '等我', 3364: '等 登 邓 灯 凳', 32524: '打开', 34843: '地铁', 3754: '耳机'
 };
 
 // 完整示例展示可读拼音。退格和拼接仍按原始数字编码处理。
@@ -68,7 +71,8 @@ const PINYIN: Record<string, string> = {
   64:'ni', 426:'hao', 64426:'ni hao', 6442652:'ni hao la', 64636:'ni men', 96636:'wo men',
   943:'xie', 943943:'xie xie', 924:'zai', 9245426:'zai jian', 92462:'zai ma',
   634482694:'mei guan xi', 744543:'shi jie', 746854:'shou ji', 5468426:'jin tian',
-  64648426:'ming tian', 8843664:'tui dong'
+  64648426:'ming tian', 8843664:'tui dong',
+  336496:'deng wo', 3364:'deng', 32524:'da kai', 34843:'di tie', 3754:'er ji'
 };
 
 function sampleCandidates(digits: string) {
@@ -257,7 +261,7 @@ const VIEW = `
   </div>
 </main>`;
 
-export function mountTrainer(root: HTMLElement, { quickButton, onQuick, onTheme, onKeyGuide, onCandidateBar }: TrainerOptions = {}) {
+export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, onTheme, onKeyGuide, onCandidateBar }: TrainerOptions = {}) {
   const frame = document.createElement('div');
   frame.style.cssText = 'height:100%;min-height:0';
   root.append(frame);
@@ -590,7 +594,7 @@ export function mountTrainer(root: HTMLElement, { quickButton, onQuick, onTheme,
     mode = null; // 重新应用面键图例，即便当前轮盘没有切换。
     describeQuick(false);
     stage.style.cursor = '';
-    flow = createInput({ draw, act, voice, copy, setSetting, dark, symbolRows, splitGrips:true, initialMode: initialMode ?? 't9', swapSticks, swapButtons, candidateBar,
+    flow = createInput({ draw, act, assist, voice, copy, setSetting, dark, symbolRows, splitGrips:true, initialMode: initialMode ?? 't9', swapSticks, swapButtons, candidateBar,
       auxiliaryPad:true, initialAuxMode: initialAuxMode === 'candidates' ? 'symbols' : initialAuxMode, showKeyGuide, performanceMode,
       leftInnerPct:20, leftOuterPct:47, rightInnerPct:20, rightOuterPct:65, sendMs:500,
       instantSend:!holdSend.checked, slice:async () => ({items:[],next:null}) });
@@ -983,6 +987,8 @@ export function mountTrainer(root: HTMLElement, { quickButton, onQuick, onTheme,
     },
     swap,
     toggleBar,
+    refreshAssist() { flow.refreshAssist(); },
+    focus() { main.focus({ preventScroll: true }); },
     setHighlight: hud.setHighlight,
     setCandidateList(show: boolean) {
       stage.style.cursor = '';

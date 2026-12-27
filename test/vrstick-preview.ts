@@ -1233,7 +1233,7 @@ const test = async () => {
       splitGrips: true,
       voicePhase: 'listening',
       dictation: '语音临时结果',
-      feedback: '正在听写 · 松开左握把结束',
+      feedback: '正在进行语音输入 · 松开左握把结束',
       ready: false,
     };
     lens.setKeyGuide(false);

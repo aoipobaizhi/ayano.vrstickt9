@@ -317,7 +317,7 @@ function bodyPiece(key: string, meters: number, bounds: Bounds): XrLayer {
 let nextDisplay = 0;
 
 export function createDepth(ctx: MainContext, handle: Layers, config: Partial<Config> = {}, clock?: Clock): Depth {
-  if (!ctx.canvas?.open || !ctx.relay?.serve || !handle?.setLayers) {
+  if (!ctx.canvas?.open || !handle?.setLayers) {
     return createSpatial(ctx, handle, config, clock);
   }
   let profile = displayProfile(config);

@@ -2,6 +2,9 @@
 import type { CandidateItem, CandidateSlice, KeyCode, KeyboardAction, KeyboardStatus, PadInput } from '@konkon-lab/foxpanel-sdk';
 import { systemClock } from './clock.ts';
 import { isRecord } from './types.ts';
+import type { AssistQuery } from '@ayano/input-assist';
+import { confirmed, mergeChoices, requestFor, sameCandidates, sameDraft, sameMode, validReply } from './adapter.ts';
+import type { AssistClient, Choice } from './adapter.ts';
 
 export type { CandidateSlice };
 export type Hand = 'left' | 'right';
@@ -70,6 +73,7 @@ export interface HudModel {
   text: string;
   caret: number;
   composition: string;
+  prediction?: boolean;
   hint: string;
   feedback: string;
   ready: boolean;
@@ -82,7 +86,8 @@ export interface HudModel {
 
 export interface InputOptions {
   draw(model: HudModel): void;
-  act(action: InputAction): void;
+  act(action: InputAction, snapshot?: InputKeyboard, replace?: boolean): unknown;
+  assist?: AssistClient | undefined;
   slice?(from: number, count: number): Promise<unknown>;
   pulse?(hand: Hand): void;
   voice?(command: VoiceCommand): boolean | 'pending';
@@ -120,6 +125,9 @@ export interface InputKeyboard {
   pack?: { layoutName: string; schema?: string };
   text: string;
   caret?: number;
+  selStart?: number;
+  selEnd?: number;
+  mode?: string | { id: string };
   composition?: string;
   candidates?: CandidateItem[];
   candidatesNext?: number | null;
@@ -154,6 +162,9 @@ export function isKeyboard(value: unknown): value is InputKeyboard {
       (pack['schema'] !== undefined && typeof pack['schema'] !== 'string'))) return false;
   if (settings !== undefined && (!isRecord(settings) || !['pinMessage', 'showTyping', 'autoSend'].every(key =>
     settings[key] === undefined || typeof settings[key] === 'boolean'))) return false;
+  const mode = value['mode'];
+  if (mode !== undefined && typeof mode !== 'string' && (!isRecord(mode) || typeof mode['id'] !== 'string')) return false;
+  if (![value['selStart'], value['selEnd']].every(v => v === undefined || isIndex(v))) return false;
   return (candidates === undefined || isCandidates(candidates)) &&
     (candidatesNext == null || isIndex(candidatesNext)) && (caret === undefined || isIndex(caret)) &&
     ['lang', 'composition', 'dictation'].every(key => value[key] === undefined || typeof value[key] === 'string') &&
@@ -183,7 +194,7 @@ const axisRatio = (value: unknown, min: number, max: number, fallback: number) =
   (typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback) / 100;
 
 export function createInput({
-  draw, act, slice, pulse = () => {}, swapSticks = false, swapButtons = false, modeMs: modeDelay, sendMs: sendDelay,
+  draw, act, assist, slice, pulse = () => {}, swapSticks = false, swapButtons = false, modeMs: modeDelay, sendMs: sendDelay,
   leftInnerPct, leftOuterPct, rightInnerPct, rightOuterPct,
   initialMode = 't9', candidateBar = false, instantSend = false,
   auxiliaryPad = false, initialAuxMode = 'symbols', splitGrips = false, voice, symbolRows, copy, copyMs: copyDelay,
@@ -224,7 +235,19 @@ export function createInput({
   let rightHeld = false, rightBlocked = false, confirmedWhileHeld = false, centerAt: number | null = null;
   let now = 0, stopped = false, bound = true;
   let sendHold: {start: number; text: string; armed: boolean} | null = null;
-  let version = 0, page = 0, cursor = 0, choices: CandidateItem[] = [], next: number | null = null, loading = false;
+  let version = 0, page = 0, cursor = 0, choices: Choice[] = [], next: number | null = null, loading = false;
+  let predictions: Choice[] = [], spelling: string | undefined;
+  let pending: { at: number; word: string; query: AssistQuery | null } | undefined;
+  let requestId = 0, keyUntil = 0, predictionUntil = 0;
+  const predicting = () => predictions.length > 0;
+  function dismiss() {
+    requestId++;
+    predictionUntil = 0;
+    if (!predicting()) return;
+    predictions = [];
+    cursor = page = 0;
+    blockRight();
+  }
   let message = '', until = 0, lastProgress = 0, lastPaintAt = -Infinity;
   let layerHold: (LayerHint & {start: number; armed: boolean}) | null = null;
   let triggerHold: {start: number; copied: boolean} | null = null;
@@ -234,11 +257,11 @@ export function createInput({
   const gripping = () => held.has('left/grip') || held.has('right/grip');
   const composing = () => !!kb?.composition || choices.length > 0;
   // 拼音还没选完时，即使没有候选也不能把摇杆回中解释成插入符号。
-  const auxiliary = (): AuxMode => dual && !composing() ? auxPage : 'candidates';
+  const auxiliary = (): AuxMode => dual && !composing() && !predicting() ? auxPage : 'candidates';
   const ready = () => kb?.status === 'ready' && kb?.pack?.layoutName === 't9-keys' &&
     !voicePhase && !kb.dictating && !kb.settings?.pinMessage;
   const more = () => (page+1)*8 < choices.length || next != null;
-  const current = () => choices.slice(page*8,page*8+8);
+  const current = () => predicting() ? predictions : choices.slice(page*8,page*8+8);
   // 快捷设置跟随取消键（默认 B，交换面键后为 Y）。按下立即中断待提交手势，短按功能在松开时才执行。
   function setPerformanceMode(value: boolean) {
     if (stopped || typeof value !== 'boolean' || performanceMode === value) return;
@@ -270,6 +293,7 @@ export function createInput({
   let physicalTilt: number | null = null, leftRest = true, navLeft = false;
   const editing = () => !(quick || menuHold || draining);
   function openQuick() {
+    dismiss();
     menuHold = null;
     cancel();
     version++;
@@ -370,13 +394,13 @@ export function createInput({
       menuHold = {start:now,short:ready(),moving:!!moving};
       if (gripping()) gripLatched = true;
       cancel();
-      if (moving) notice('已取消本次操作');
+      if (moving && !predicting()) notice('已取消本次操作');
     } else if (!down && id === menuKey && menuHold) {
       const hold = menuHold;
       if (now-hold.start >= 600) return openQuick();
       menuHold = null;
       if (hold.short && ready()) {
-        if (hold.moving) cursor = 0;
+        if (hold.moving && !predicting()) cursor = 0;
         else press(id);
       }
     } else if (!down && id === 'left/grip' && voicePhase === 'listening') endVoice('stop');
@@ -448,6 +472,7 @@ export function createInput({
     if (message) return message;
     if (mode === 'digits') return `${prevKey} 输入 9   ·   ${nextKey} 输入 0   ·   左扳机返回`;
     if (symbolPage(mode)) return '短拨输入符号 · 长按换层 · 右扳机切换到数字';
+    if (predicting()) return `联想 · ${prevKey} / ${nextKey} 选词 · 右扳机上屏 · ${cancelKey} 收起`;
     if (composing() && candidateBar) return `${prevKey} / ${nextKey} 逐词选择   ·   右扳机确认`;
     if (composing()) return `${swapSticks ? '左杆' : '右杆'}选词   ·   右扳机确认   ·   ${prevKey} / ${nextKey} 翻页`;
     if (dual) return auxPage === 'digits'
@@ -467,6 +492,8 @@ export function createInput({
       (mode === 't9' && leftIndex === 7 && !layerHold?.armed);
     const feedback = needsAttention ? help :
       mode === 'digits' ? `${prevKey} 输入 9　 ${nextKey} 输入 0` : '';
+    const picked = current()[cursor];
+    const reading = picked && 'extra' in picked ? picked.pinyin : page === 0 && cursor === 0 ? spelling : undefined;
     const index = auxMode === 'candidates' ? (list.length ? cursor : null) : auxIndex;
     const layerHint = layerHold?.armed ? {wheel:layerHold.wheel,slot:layerHold.slot,target:layerHold.target} : null;
     draw({mode,auxMode,dark,showKeyGuide,quick:quick && {...quick,guide:help,showKeyGuide,candidateBar,performanceMode,showTyping:kb?.settings?.showTyping !== false,
@@ -477,7 +504,8 @@ export function createInput({
       heldKeys: Array.from(held, id => id.replace('/', '-')),
       left:wheels[mode],center:mode === 't9' ? '5' : '返回',leftIndex,
       right:list,rightIndex:index,page:page+1,more:more(),text:kb?.text ?? '',caret:kb?.caret ?? 0,
-      composition:kb?.composition ?? '',hint:candidateBar ? feedback : help,feedback,ready:!!ready(),progress:lastProgress,
+      prediction:predicting(),composition:reading || kb?.composition || '',
+      hint:candidateBar && !predicting() ? feedback : help,feedback,ready:!!ready(),progress:lastProgress,
       selected:auxMode === 'candidates' ? list[index ?? 0] ?? '' : ''});
   }
   function blockRight() {
@@ -495,6 +523,9 @@ export function createInput({
   }
   function suspend({isBound = bound} = {}) {
     bound = isBound;
+    pending = undefined;
+    keyUntil = 0;
+    if (!isBound) dismiss();
     menuHold = null;
     draining = false;
     if (quick) { quick.confirm = quick.close = false; navLeft = false; }
@@ -521,31 +552,91 @@ export function createInput({
     message = '';
     paint();
   }
+  // 原生候选立即可用。用户已移动摇杆、翻页、开始输入或更换服务后，忽略迟到的结果。
+  function propose(state: InputKeyboard, inserted: boolean) {
+    const service = assist?.state;
+    if (!assist || !service || voicePhase || !editing() || mode !== 't9' || !bound ||
+        leftIndex !== null || (rightHeld && !confirmedWhileHeld) || centerAt !== null || entryHeld || triggerHold || sendHold) return;
+    const query = requestFor(state, service);
+    if (!query || (!query.code && (!inserted || keyUntil > clock() || auxPage !== 'symbols'))) return;
+    const id = ++requestId;
+    const deadline = clock() + (query.code ? 120 : 220);
+    if (!query.code) predictionUntil = deadline;
+    const settled = () => { if (id === requestId) predictionUntil = 0; };
+    const apply = (reply: unknown) => {
+      settled();
+      if (stopped || id !== requestId || clock() > deadline || !bound || !editing() ||
+          !ready() || mode !== 't9' || loading || page || cursor || leftIndex !== null || (rightHeld && !confirmedWhileHeld) ||
+          centerAt !== null || entryHeld || triggerHold || sendHold || !assist.state ||
+          !validReply(reply, query, assist.state)) return;
+      if (query.code) {
+        const merged = mergeChoices(state.candidates ?? [], reply);
+        choices = merged.choices;
+        spelling = merged.spelling;
+      } else if (reply.words.length) {
+        predictions = reply.words.map(text => ({ text, extra: true, pinyin: '' }));
+        layerHold = null;
+      } else return;
+      paint();
+    };
+    try { void assist.query(query).then(apply).catch(settled); }
+    catch { settled(); }
+  }
+
+  function resetChoices(state: InputKeyboard | null) {
+    dismiss();
+    version++;
+    loading = false;
+    choices = [...(state?.candidates ?? [])];
+    spelling = undefined;
+    next = state?.candidatesNext ?? null;
+    page = cursor = 0;
+    blockRight();
+    sendHold = null;
+  }
+
+  function refreshAssist() {
+    if (stopped) return;
+    const visible = predicting();
+    pending = undefined;
+    keyUntil = 0;
+    resetChoices(kb);
+    if (kb) propose(kb, visible);
+    paint();
+  }
+
   function update(source: unknown, phase: VoicePhase = voicePhase, theme = dark) {
     if (stopped) return;
     const state = isKeyboard(source) ? source : null;
+    const wasSpeaking = !!voicePhase || !!kb?.dictating;
     voicePhase = phase;
     dark = theme === true;
     if (quick && kb?.settings?.autoSend !== state?.settings?.autoSend) quick.confirm = false;
-    // FoxPanel 可能重新发布内容相同的候选数组。回中后保留本页选中的词。
-    const items = state?.candidates ?? [];
-    const previous = kb?.candidates ?? [];
-    const changed = !kb || state?.composition !== kb.composition || state?.text !== kb.text ||
-      state?.lang !== kb.lang || state?.candidatesNext !== kb.candidatesNext ||
-      items.length !== previous.length || items.some((item, i) =>
-        item.index !== choices[i]?.index || item.text !== choices[i]?.text);
-    if (changed) {
-      version++;
-      loading = false;
-      choices = [...items];
-      next = state?.candidatesNext ?? null;
-      page = 0;
-      cursor = 0;
-      blockRight();
-      sendHold = null;
+    // 对照宿主上次的候选，重发相同内容时保留页码和高亮。
+    const changed = !kb || !state || !sameCandidates(state, kb) || state.text !== kb.text ||
+      state.lang !== kb.lang || (!!assist?.state && !sameDraft(state, kb));
+    const blocked = wasSpeaking || !!voicePhase || !!state?.dictating || !!state?.settings?.pinMessage;
+    if (blocked) {
+      pending = undefined;
+      keyUntil = 0;
+      dismiss();
     }
-    kb = state;
-    if (composing()) {
+    if (changed) {
+      if (state?.composition || state?.candidates?.length || kb?.lang !== state?.lang) keyUntil = 0;
+      const choice = pending;
+      pending = undefined;
+      if (choice?.query && kb && state && assist?.state?.learning && clock() - choice.at < 1500 &&
+          choice.query.revision === assist.state.revision && confirmed(kb, state, choice.word)) {
+        try { assist.confirm({ ...choice.query, word: choice.word }); }
+        catch { /* 扩展已卸载时仍继续处理本次上屏。 */ }
+      }
+      const inserted = !!state && !!kb && sameMode(kb, state) && state.text.length > kb.text.length &&
+        state.text.startsWith(kb.text);
+      resetChoices(state);
+      kb = state;
+      if (state && !blocked) propose(state, inserted);
+    } else kb = state;
+    if (composing() || predicting()) {
       auxPage = 'symbols';
       layerHold = null;
     }
@@ -554,24 +645,41 @@ export function createInput({
     else if (!ready()) suspend();
     else paint();
   }
-  function action(a: InputAction) {
+
+  function action(a: InputAction, choice?: Choice, replace = false) {
     if (!ready() || stopped || !editing()) return;
+    const service = assist?.state;
+    const entering = service && a.kind === 'key' && /^Key[ADGJMPTW]$/.test(a.code);
+    if (!entering) {
+      pending = service && choice && kb ? {
+        word: choice.text, at: clock(), query: service.learning ? requestFor(kb, service) : null,
+      } : undefined;
+    }
+    keyUntil = entering ? clock() + 1500 : 0;
+    dismiss();
     blockRight();
     version++;
     loading = false;
     message = '';
-    act(a);
+    if (act(a, service && choice && kb ? kb : undefined, replace) === false) {
+      pending = undefined;
+      keyUntil = 0;
+    }
   }
+
   function confirmCandidate() {
     const item = current()[cursor];
-    if (item) {
-      confirmedWhileHeld = rightHeld;
-      action({kind:'select',index:item.index});
-      pulse('right');
-    }
+    if (!item) return;
+    confirmedWhileHeld = rightHeld;
+    if ('extra' in item) {
+      if (!assist?.state) return;
+      action({ kind: 'text', text: item.text }, item, !predicting());
+    } else action({ kind: 'select', index: item.index }, item);
+    pulse('right');
   }
   // target 是候选列表的位置。上屏时才换成输入引擎的索引，索引可能不连续。
   async function moveTo(target: number, hand: Hand) {
+    dismiss();
     blockRight();
     if (loading) return;
     const end = candidateBar ? '已是最后一个候选词' : '已是最后一页';
@@ -587,7 +695,8 @@ export function createInput({
           const result: unknown = await slice?.(next, 32);
           if (token !== version || stopped) return;
           if (!isSlice(result)) throw new Error('候选页内容无效');
-          choices.push(...result.items);
+          const extra = choices.filter(item => 'extra' in item);
+          choices.push(...(extra.length ? result.items.filter(item => !extra.some(e => e.text === item.text)) : result.items));
           next = result.next !== null && result.next > next ? result.next : null;
           if (!result.items.length) break;
         }
@@ -608,6 +717,7 @@ export function createInput({
     if (fetchPage) paint();
   }
   function commit(i: number, hand: Hand = entryHand) {
+    dismiss();
     const label = wheels[mode][i];
     if (i === 8 && mode !== 't9') mode = 't9';
     else if (mode !== 't9') {
@@ -627,6 +737,7 @@ export function createInput({
   }
   function mark(index: number) {
     if (index === leftIndex) return;
+    dismiss();
     leftIndex = index;
     blockRight();
     const source = mode === 't9' && index === 7 ? (dual && auxPage === 'symbols2' ? 'symbols2' : 'symbols') : mode;
@@ -641,6 +752,7 @@ export function createInput({
     if (picked != null && !sendHold) {
       const target = releaseLayer('entry');
       if (target) {
+        dismiss();
         if (dual) auxPage = target;
         else mode = target;
       } else commit(picked);
@@ -765,6 +877,8 @@ export function createInput({
         pulse(candidateHand);
       }
     } else if (Number.isInteger(slot) && slot >= 0 && slot < 8) {
+      requestId++;
+      predictionUntil = 0;
       rightHeld = true;
       if (leftIndex != null || (dual && centerAt != null) || sendHold || triggerHold || !primed || mode !== 't9') rightBlocked = true;
       if (rightBlocked || loading) return;
@@ -798,6 +912,7 @@ export function createInput({
     } else pulse('left');
   }
   function grip(hand: Hand, down: boolean) {
+    if (down) dismiss();
     // 自动送出只更新实时预览。手动发送仍由握把触发，交给 FoxPanel 完成并清空正文。
     if (down && triggerHold) {
       triggerHold = null;
@@ -847,27 +962,38 @@ export function createInput({
     sendHold = {start:now,text:kb.text,armed:false};
   }
   function press(id: string) {
+    if (id === 'right/trigger' && assist?.state && mode === 't9' &&
+        (keyUntil > clock() || predictionUntil > clock() || leftIndex != null || centerAt != null || entryHeld || triggerHold)) return;
     const moving = leftIndex != null || centerAt != null || entryHeld || rightHeld || sendHold || triggerHold;
     if (instantSend === true && gripping()) gripLatched = true;
     cancel();
     message = '';
     if (id === editHand+'/high') {
       cursor = 0;
-      if (moving) notice('已取消本次操作');
+      if (predicting()) dismiss();
+      else if (moving) notice('已取消本次操作');
       else if (mode !== 't9') mode = 't9';
       else if (auxiliary() === 'digits' || auxiliary() === 'symbols2') auxPage = 'symbols';
-      else if (kb?.composition && kb.pack?.schema === 't9_pinyin') action(keyAction('Delete'));
+      else if ((kb?.composition || keyUntil > clock()) && kb?.pack?.schema === 't9_pinyin') action(keyAction('Delete'));
       else notice('当前没有可取消的操作');
-    } else if (id === editHand+'/low') action(keyAction('Backspace'));
+    } else if (id === editHand+'/low') {
+      // 第一次退格只收起联想。按住不会继续删除，松开再按才交给宿主。
+      if (predicting()) dismiss();
+      else action(keyAction('Backspace'));
+    }
     else if (id === 'left/trigger') triggerHold = {start:now,copied:false};
     else if (id === 'right/trigger') {
-      if (loading || confirmedWhileHeld) return;
-      if (composing()) confirmCandidate();
+      if (loading || confirmedWhileHeld || (pending && clock() - pending.at < 1500)) return;
+      if (composing() || predicting()) confirmCandidate();
       else if (symbolPage(mode)) mode = 'digits';
       else action({kind:'text',text:' '});
     } else if (id === pageHand+'/low' || id === pageHand+'/high') {
       const forward = id === pageHand+'/high';
       if (mode === 'digits' || auxiliary() === 'digits') action({kind:'text',text:forward ? '0' : '9'});
+      else if (predicting()) {
+        const target = cursor + (forward ? 1 : -1);
+        if (predictions[target]) { cursor = target; pulse(pageHand); }
+      }
       else if (composing()) {
         const step = forward ? 1 : -1;
         void moveTo(candidateBar ? page*8+cursor+step : (page+step)*8, pageHand);
@@ -928,7 +1054,9 @@ export function createInput({
     if (copied || expired || progressChanged || (p === 1 && lastProgress !== 1)) paint();
   }
   function binding(value: boolean) {
-    if (bound !== value) suspend({isBound:value});
+    if (bound === value) return;
+    suspend({isBound:value});
+    if (value && kb?.composition && !page) propose(kb, false);
   }
   function dispose() {
     stopped = true;
@@ -936,5 +1064,5 @@ export function createInput({
     version++;
     held.clear();
   }
-  return {update,left,right,rightBinding,signal,tick,binding,suspend,dispose,point,setKeyGuide,setCandidateBar,setPerformanceMode};
+  return {update,refreshAssist,left,right,rightBinding,signal,tick,binding,suspend,dispose,point,setKeyGuide,setCandidateBar,setPerformanceMode};
 }

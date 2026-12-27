@@ -5,10 +5,19 @@ import { build } from 'esbuild';
 
 const root = join(import.meta.dirname, '..');
 const dist = join(root, 'dist');
-export const pages = ['vrstick-panel-layout', 'vrstick-hands-preview', 'vrstick-preview'] as const;
+export const pages = ['vrstick-panel-layout', 'vrstick-hands-preview', 'vrstick-preview', 'assist-preview', 'assist-window'] as const;
 
 async function browserModule(name: string) {
+  const app = process.env['FOXPANEL_APP'];
   const { outputFiles } = await build({
+    alias: app && name === 'assist-window' ? { vue: join(app, 'dist/host/lib/vue.js') } : {},
+    plugins: name === 'assist-window' ? [{
+      name: 'built-window',
+      setup(builder) {
+        builder.onResolve({ filter: /\/ayano\.inputassist\/src\/window\.ts$/ }, () =>
+          ({ path: join(root, 'ayano.inputassist/window.js') }));
+      },
+    }] : [],
     entryPoints: [join(root, 'test', name + '.ts')],
     platform: 'browser',
     target: 'es2023',
@@ -25,15 +34,15 @@ async function browserModule(name: string) {
 export async function buildTestPage(name: (typeof pages)[number]) {
   const test = await browserModule(name);
   let html: string;
-  if (name === 'vrstick-panel-layout') {
+  if (name === 'vrstick-panel-layout' || name === 'assist-window') {
     html = '<!doctype html><meta charset="utf-8"><main></main><output>WAIT</output>' + test;
   } else {
-    const source = readFileSync(join(dist, 'VRStick-Quest.html'), 'utf8');
+    const source = readFileSync(join(dist, name === 'assist-preview' ? 'VRStick-Quest-Assist.html' : 'VRStick-Quest.html'), 'utf8');
     const index = source.indexOf('<script type="module">');
     const end = source.lastIndexOf('</body>');
     if (index < 0 || end <= index) throw Error('找不到练习页入口');
     // 各模块按顺序运行，通过 DOM 交互，不依赖打包器生成的变量名。
-    const clock = await browserModule('virtual-frames');
+    const clock = name === 'assist-preview' ? '' : await browserModule('virtual-frames');
     html = source.slice(0, index) + clock + source.slice(index, end) + test + source.slice(end);
   }
   writeFileSync(join(dist, name + '-test.html'), html);
