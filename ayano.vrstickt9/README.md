@@ -148,6 +148,6 @@
 
 ## 本地验证
 
-在仓库根目录运行 `npm ci --ignore-scripts` 安装开发依赖。`npm run check` 检查类型、代码和输入逻辑，`npm run pack:vrstick` 生成正式包和预览。使用 `node tools/verify-vrstick-xr.mjs` 核对本机动作清单和绑定。退出码 2 表示单杆或双杆绑定尚未就绪，退出码 0 表示磁盘清单完整。实际推幅、振动、游戏移动和显示效果仍需在头显内确认。
+在仓库根目录运行 `npm ci --ignore-scripts` 安装开发依赖。`npm run check` 检查类型、代码和输入逻辑，`npm run pack:vrstick` 生成正式包和预览。使用 `node tools/verify-vrstick-xr.ts` 核对本机动作清单和绑定。退出码 2 表示单杆或双杆绑定尚未就绪，退出码 0 表示磁盘清单完整。实际推幅、振动、游戏移动和显示效果仍需在头显内确认。
 
-`node tools/verify-vrstick-rime.mjs` 可接 FoxPanel 的 resources/app 目录作为参数。脚本使用临时 Rime 词库，分别测试双轮盘模式和单轮盘模式。单轮盘测试覆盖左杆保持偏转、按 X/Y 或换键后的 A/B 选中第 2、5 项，再按右扳机确认。
+`node tools/verify-vrstick-rime.ts` 可接 FoxPanel 的 resources/app 目录作为参数。脚本使用临时 Rime 词库，分别测试双轮盘模式和单轮盘模式。单轮盘测试覆盖左杆保持偏转、按 X/Y 或换键后的 A/B 选中第 2、5 项，再按右扳机确认。

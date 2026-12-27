@@ -36,10 +36,10 @@ npm run build
 参照 [FoxPanel 核心贡献指南](https://github.com/konkon-lab/FoxPanel/blob/b135c865ac0e9d0f524ad29c8ca2e68e0ab61371/.github/CONTRIBUTING.md)。输入法仍作为独立组件加载。
 
 - 运行时和离线练习源码位于 `ayano.vrstickt9/src/*.ts`，相对导入写完整的 `.ts` 扩展名。使用严格模式与可擦除语法，外部数据先检查再使用。组件只经 SDK 使用宿主服务，手柄和空间图层由 `ctx.xr` 提供。
-- `npm run build:component` 用 esbuild 生成 ES2023 的 ES 模块，写入组件目录以便 FoxPanel 从文件夹加载。入口及共享模块的 JS 由脚本生成，不手改。完整构建使用 `npm run build`，同时生成离线练习页。旧桌面原型不进安装包。
-- 提交前运行 `npm run check`，依次检查类型、ESLint，并运行 TypeScript 测试与现有 JS 回归用例。另用 `npm run test:preview` 在独立 Chrome 或 Edge 配置中验证页面、轮盘和手柄布局。
+- `npm run build:component` 用 esbuild 生成 ES2023 的 ES 模块，写入组件目录以便 FoxPanel 从文件夹加载。这些 JS 文件仅在本地构建时生成，不纳入版本控制。完整构建使用 `npm run build`，同时生成离线练习页。
+- 提交前运行 `npm run check`，依次检查类型、ESLint，并运行所有 TypeScript 单元测试和回归用例。另用 `npm run test:preview` 在独立 Chrome 或 Edge 配置中验证页面、轮盘和手柄布局。
 - [依赖及许可证](OPEN_SOURCE_LICENSES.md)记录使用的工具和 SDK 来源。[更新日志](changelog/1.0.1.md)只记录用户可感知的变化。
-- 联调脚本 `tools/verify-vrstick-*.mjs` 默认使用首个参数或 `FOXPANEL_APP` 指定的 `resources/app` 目录。
+- 联调脚本 `tools/verify-vrstick-*.ts` 默认使用首个参数或 `FOXPANEL_APP` 指定的 `resources/app` 目录。
 
 ## 许可证
 

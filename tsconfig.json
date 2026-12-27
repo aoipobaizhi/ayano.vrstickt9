@@ -39,6 +39,7 @@
   "include": [
     "ayano.vrstickt9/src/**/*.ts",
     "tools/**/*.ts",
-    "test/**/*.ts"
+    "test/**/*.ts",
+    "eslint.config.ts"
   ]
 }

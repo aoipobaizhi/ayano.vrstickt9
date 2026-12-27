@@ -12,8 +12,8 @@
     "build:component": "node tools/build.ts --component",
     "build": "node tools/build.ts",
     "typecheck": "tsc --noEmit --pretty false",
-    "lint": "eslint \"ayano.vrstickt9/src/**/*.ts\" \"tools/**/*.ts\" \"test/**/*.ts\"",
-    "test": "npm run build:component && node --test \"test/*.test.ts\" \"test/vrstick*.test.js\"",
+    "lint": "eslint --flag unstable_native_nodejs_ts_config eslint.config.ts \"ayano.vrstickt9/src/**/*.ts\" \"tools/**/*.ts\" \"test/**/*.ts\"",
+    "test": "npm run build:component && node --test \"test/*.test.ts\"",
     "check": "npm run typecheck && npm run lint && npm test",
     "pack:vrstick": "npm run build && node tools/pack-component.ts",
     "test:preview": "npm run build && node tools/check-preview.ts"
