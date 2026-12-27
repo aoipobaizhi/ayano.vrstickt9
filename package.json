@@ -16,7 +16,6 @@
     "test": "npm run build:component && node --test \"test/*.test.ts\" \"test/vrstick*.test.js\"",
     "check": "npm run typecheck && npm run lint && npm test",
     "pack:vrstick": "npm run build && node tools/pack-component.ts",
-    "pack:vrstick:042": "npm run build:component && node tools/pack-component.ts --legacy",
     "test:preview": "npm run build && node tools/check-preview.ts"
   },
   "author": "aoipobaizhi",

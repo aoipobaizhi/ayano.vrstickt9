@@ -113,10 +113,9 @@ export interface InputOptions {
 
 export type InputFlow = ReturnType<typeof createInput>;
 
-// 这里只使用新旧键盘协议中与手柄操作有关的字段。
+// 只接收手柄输入所需的键盘状态。
 export interface InputKeyboard {
-  status?: KeyboardStatus;
-  ready?: boolean;
+  status: KeyboardStatus;
   lang?: string;
   pack?: { layoutName: string; schema?: string };
   text: string;
@@ -150,7 +149,7 @@ function isSlice(value: unknown): value is CandidateSlice {
 export function isKeyboard(value: unknown): value is InputKeyboard {
   if (!isRecord(value) || typeof value['text'] !== 'string') return false;
   const { status, pack, settings, candidates, candidatesNext, caret } = value;
-  if (status !== undefined && status !== 'ready' && status !== 'deploying' && status !== 'failed') return false;
+  if (status !== 'ready' && status !== 'deploying' && status !== 'failed') return false;
   if (pack !== undefined && (!isRecord(pack) || typeof pack['layoutName'] !== 'string' ||
       (pack['schema'] !== undefined && typeof pack['schema'] !== 'string'))) return false;
   if (settings !== undefined && (!isRecord(settings) || !['pinMessage', 'showTyping', 'autoSend'].every(key =>
@@ -158,7 +157,7 @@ export function isKeyboard(value: unknown): value is InputKeyboard {
   return (candidates === undefined || isCandidates(candidates)) &&
     (candidatesNext == null || isIndex(candidatesNext)) && (caret === undefined || isIndex(caret)) &&
     ['lang', 'composition', 'dictation'].every(key => value[key] === undefined || typeof value[key] === 'string') &&
-    ['ready', 'dictating', 'canDictate'].every(key => value[key] === undefined || typeof value[key] === 'boolean');
+    ['dictating', 'canDictate'].every(key => value[key] === undefined || typeof value[key] === 'boolean');
 }
 
 export function isPadInput(value: unknown): value is PadInput {
@@ -236,9 +235,7 @@ export function createInput({
   const composing = () => !!kb?.composition || choices.length > 0;
   // 拼音还没选完时，即使没有候选也不能把摇杆回中解释成插入符号。
   const auxiliary = (): AuxMode => dual && !composing() ? auxPage : 'candidates';
-  // 0.4.2 只提供 ready。新版部署中或失败时，不能用旧标记覆盖 status。
-  const engineReady = () => kb?.status === undefined ? kb?.ready === true : kb.status === 'ready';
-  const ready = () => engineReady() && kb?.pack?.layoutName === 't9-keys' &&
+  const ready = () => kb?.status === 'ready' && kb?.pack?.layoutName === 't9-keys' &&
     !voicePhase && !kb.dictating && !kb.settings?.pinMessage;
   const more = () => (page+1)*8 < choices.length || next != null;
   const current = () => choices.slice(page*8,page*8+8);
@@ -553,7 +550,7 @@ export function createInput({
       layerHold = null;
     }
     if (quick || menuHold) paint();
-    else if (voicePhase && engineReady() && !kb?.settings?.pinMessage) paint();
+    else if (voicePhase && kb?.status === 'ready' && !kb?.settings?.pinMessage) paint();
     else if (!ready()) suspend();
     else paint();
   }

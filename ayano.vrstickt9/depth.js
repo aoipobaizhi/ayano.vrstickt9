@@ -8,7 +8,7 @@ import {
   HAND_PIXEL,
   HEAD_PIXEL,
   sheetProfile
-} from "./layout.js?v=1.0.1-1a072101aebe";
+} from "./layout.js?v=1.0.1-e539ab8c98c8";
 var ENTRY = "canvas.js";
 var KEY = "symbol-layer";
 var TILE = 192;
@@ -86,14 +86,6 @@ function placePlane(poses, hand, [dx, dy], lift = 0, menuHeight = null) {
 function samePlane(a, b) {
   return !!b && "space" in b && a.space === b.space && a.mat.every((value, i) => value === b.mat[i]);
 }
-function requestRepaint(feed) {
-  if (typeof feed.repaint === "function") return feed.repaint() ?? 0;
-  if (typeof feed.setPainting === "function") {
-    feed.setPainting(false);
-    feed.setPainting(true);
-  }
-  return 0;
-}
 function matches(state, size) {
   return Math.abs(state.width - size.width) <= 4 && Math.abs(state.height - size.height) <= 4;
 }
@@ -113,7 +105,7 @@ function canvasStream(ctx, entry, profile, clock) {
   function apply(next) {
     feed.setFrameRate(next.fps);
     feed.resize(next.width, next.height);
-    requestRepaint(feed);
+    feed.repaint();
   }
   return {
     feed,
@@ -191,7 +183,7 @@ function createSpatial(ctx, handle, config, clock) {
     if (!stream) return;
     hadTexture = false;
     try {
-      repaint = requestRepaint(stream.feed);
+      repaint = stream.feed.repaint();
     } catch {
       dispose();
     }
@@ -373,7 +365,7 @@ function createDepth(ctx, handle, config = {}, clock) {
     if (!stream) return;
     hadTexture = false;
     try {
-      repaint = requestRepaint(stream.feed);
+      repaint = stream.feed.repaint();
     } catch {
       stop(true);
     }

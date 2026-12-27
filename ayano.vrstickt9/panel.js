@@ -110,10 +110,10 @@ function isHudModel(value) {
 }
 
 // ayano.vrstickt9/src/panel.ts
-import { isPadInput } from "./input.js?v=1.0.1-1a072101aebe";
+import { isPadInput } from "./input.js?v=1.0.1-e539ab8c98c8";
 import { watchEffect } from "vue";
-import { mountHud } from "./hud.js?v=1.0.1-1a072101aebe";
-import { hudPlacement, compactLayout } from "./layout.js?v=1.0.1-1a072101aebe";
+import { mountHud } from "./hud.js?v=1.0.1-e539ab8c98c8";
+import { hudPlacement, compactLayout } from "./layout.js?v=1.0.1-e539ab8c98c8";
 function compactView(ctx, stage, hud) {
   const source = ctx.relay.use("vrstickt9-hud");
   let closed = false, reading = false, pending = false, frame = 0, drawn = 0;
@@ -206,11 +206,6 @@ var panel_default = {
         }
       });
       const stopTheme = watchEffect(reportTheme);
-      const reportVisible = () => {
-        if (!ctx.panel.preview) ctx.bus.send("ayano.vrstickt9/visible", ctx.panel.visible === true);
-      };
-      const readVisible = ctx.bus.on("ayano.vrstickt9/read-visible", reportVisible);
-      const stopVisible = watchEffect(reportVisible);
       const stop = watchEffect(() => {
         const state = ctx.state.value.value;
         if (!isRecord(state) || state["active"] !== true || state["compactVisible"] === true && !ctx.panel.preview || !isHudModel(state["hud"])) {
@@ -233,9 +228,6 @@ var panel_default = {
         stopTheme();
         readTheme();
         setTheme();
-        stopVisible();
-        readVisible();
-        if (!ctx.panel.preview) ctx.bus.send("ayano.vrstickt9/visible", false);
         hud.dispose();
         stage.remove();
       };

@@ -9,9 +9,6 @@ if (!app) throw new Error('请通过参数或 FOXPANEL_APP 指定 FoxPanel 的 r
 const read = file => readFileSync(file, 'utf8');
 const main = read(path.join(app, 'dist/main.js'));
 const vr = read(path.join(app, 'dist/components/yanuo.steamvr/main.js'));
-// 0.4.2 在 faults.ts 内记录错误时间，0.5.0 另用共享的 FaultWindow。
-const faultsStart = vr.includes('// src/shared/fault-window.ts')
-  ? '// src/shared/fault-window.ts' : '// components/steamvr/src/faults.ts';
 const {id,panel} = JSON.parse(read(new URL('../ayano.vrstickt9/component.json', import.meta.url)));
 function section(source,start,end) {
   const from = source.indexOf(start);
@@ -33,7 +30,7 @@ const result = runInNewContext(`
   ${section(main,'var PANEL_PIECES_MAX =','var FIELDS =')}
   ${section(main,'function isInnerPath(','function parseManifest(')}
   ${section(vr,'// src/shared/xr-mat.ts','var relativeTo =')}
-  ${section(vr,faultsStart,'// components/steamvr/src/png.ts')}
+  ${section(vr,'// src/shared/fault-window.ts','// components/steamvr/src/png.ts')}
   const {id,panel,frames} = JSON.parse(input);
   const errors = [];
   const info = {...parsePanel(panel,errors),id};

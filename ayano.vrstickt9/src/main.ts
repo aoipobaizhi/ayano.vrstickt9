@@ -141,27 +141,7 @@ export function start(ctx: MainContext, clock: Clock): void {
     dark = value;
     session?.flow?.update(keyboard(kb.state), undefined, dark);
   });
-  // 0.4.2 的 panels 没有 pad。跟随原生手柄面板的绘制状态，普通窗口预览不接管手柄。
-  let legacyVisible = false, legacyConnected = false;
-  const legacyPanel = () => {
-    const state: unknown = panels.state;
-    return isRecord(state) && state['connected'] === true && !('pad' in state);
-  };
-  const selected = () => !disposed && (panels.state?.pad === ctx.id ||
-    (legacyVisible && legacyPanel()));
-  function syncPanel() {
-    const connected = legacyPanel();
-    if (!connected) legacyVisible = false;
-    const ask = connected && !legacyConnected;
-    legacyConnected = connected;
-    if (ask) ctx.bus.send?.('ayano.vrstickt9/read-visible');
-    sync();
-  }
-  ctx.bus.on('ayano.vrstickt9/visible', value => {
-    if (disposed || !legacyPanel() || typeof value !== 'boolean' || value === legacyVisible) return;
-    legacyVisible = value;
-    sync();
-  });
+  const selected = () => !disposed && panels.state?.pad === ctx.id;
   // FoxPanel 的 dictate 是开关。先等待本次启动的回执，防止快按或外部停止时反向开麦。
   let speech: Speech | null = null;
   function finishSpeech() {
@@ -436,6 +416,6 @@ export function start(ctx: MainContext, clock: Clock): void {
     if (speech) finishSpeech();
   });
   kb.watch(sync);
-  panels.watch(syncPanel);
-  syncPanel();
+  panels.watch(sync);
+  sync();
 }

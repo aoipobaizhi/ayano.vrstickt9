@@ -13,7 +13,6 @@ const input = process.argv[2] || process.env.FOXPANEL_APP;
 assert.ok(input, '请通过参数或 FOXPANEL_APP 指定 FoxPanel 的 resources/app 目录。');
 const app = path.resolve(input);
 const { version } = JSON.parse(readFileSync(path.join(app, 'package.json'), 'utf8'));
-const legacy = /^0\.4\.2(?:-|$)/.test(version);
 const vendor = path.join(app, 'vendor/rime');
 const workerFile = path.join(app, 'dist/components/yanuo.ime/worker.js');
 const schema = path.join(app, 'dist/components/yanuo.lang-t9/rime');
@@ -49,13 +48,12 @@ async function verify(root) {
     const [response] = await message;
     assert.equal(response.id, id);
     if (response.error) throw Error(response.error);
-    return legacy ? response.ok : response.reply;
+    return response.reply;
   }
   const key = name => ask({ kind: 'key', name });
   try {
     console.log('FoxPanel', version, 'Rime');
-    // 0.4.2 restores the selected schema and switches during init, before the first schema request.
-    await ask(legacy ? { kind: 'init', paths, schema: null, switches: {} } : { kind: 'init', paths });
+    await ask({ kind: 'init', paths });
     await ask({ kind: 'schema', id: 't9_pinyin', switches: { zh_simp_s2t: false } });
     await verifyInput(ask, { swapButtons: false, swapSticks: false, candidateBar: false, instantSend: false });
     await verifyInput(ask, { swapButtons: true, swapSticks: true, candidateBar: false, instantSend: true });
@@ -64,13 +62,10 @@ async function verify(root) {
     await ask({ kind: 'clear' });
     const first = await key('m');
     const ni = await key('g');
-    // 0.4.2 returns up to 200 candidates in one reply and has no worker-side slice request.
     assert.ok(ni.candidates.length >= 12);
-    if (!legacy) {
-      const next = await ask({ kind: 'slice', from: 6, limit: 6 });
-      assert.deepEqual(next.items, ni.candidates.slice(6, 12));
-      console.log('PASS 6-item worker slice');
-    }
+    const next = await ask({ kind: 'slice', from: 6, limit: 6 });
+    assert.deepEqual(next.items, ni.candidates.slice(6, 12));
+    console.log('PASS 6-item worker slice');
     assert.equal((await key('BackSpace')).composition, first.composition);
     assert.equal((await key('Delete')).composition, '');
     console.log('PASS second-page selection, BackSpace and Delete');
@@ -87,10 +82,10 @@ async function verify(root) {
 // are connected to the running FoxPanel instance.
 async function verifyInput(ask, config) {
   const pack = { id: 'yanuo.lang-t9', schema: 't9_pinyin', layoutName: 't9-keys' };
-  let frame, input, notify, hud, done, visible;
+  let frame, input, notify, hud, done;
   const actions = [];
   const kb = {
-    state: { pack, packs: [pack], lang: pack.id, ...(legacy ? {ready:true} : {status:'ready'}),
+    state: { pack, packs: [pack], lang: pack.id, status:'ready',
       text: '', composition: '', candidates: [] },
     tell(method, action) {
       assert.equal(method, 'act');
@@ -99,21 +94,16 @@ async function verifyInput(ask, config) {
     },
     watch(fn) { notify = fn; }
   };
-  const panels = { state: legacy ? {connected:true} : {pad:plugin.name, connected:true}, watch() {} };
+  const panels = { state: {pad:plugin.name, connected:true}, watch() {} };
   const handle = { onFrame(fn) { frame = fn; }, onEvent() {}, release() {}, pulse() {}, setActionSets() {} };
   plugin.apply({
     id: plugin.name, config,
     relay: { use: name => name === 'keyboard' ? kb : panels }, xr: { acquire: () => handle },
     bus: { on(channel, fn) {
       if (channel === plugin.name + '/pad') input = fn;
-      if (channel === plugin.name + '/visible') visible = fn;
     } }, state: { set: s => { hud = s.hud; } },
     effect: fn => { done = fn(); }
   });
-  if (legacy) {
-    assert.equal(frame, undefined, 'hidden panel must not capture input');
-    visible(true);
-  }
   const bar = config.candidateBar;
   // Exercise both right-stick sources: analog with X/Y, discrete tilt with swapped A/B.
   const rightAxis = config.swapSticks && (!bar || !config.swapButtons);

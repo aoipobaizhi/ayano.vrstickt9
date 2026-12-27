@@ -32,10 +32,10 @@ function isSlice(value) {
 function isKeyboard(value) {
   if (!isRecord(value) || typeof value["text"] !== "string") return false;
   const { status, pack, settings, candidates, candidatesNext, caret } = value;
-  if (status !== void 0 && status !== "ready" && status !== "deploying" && status !== "failed") return false;
+  if (status !== "ready" && status !== "deploying" && status !== "failed") return false;
   if (pack !== void 0 && (!isRecord(pack) || typeof pack["layoutName"] !== "string" || pack["schema"] !== void 0 && typeof pack["schema"] !== "string")) return false;
   if (settings !== void 0 && (!isRecord(settings) || !["pinMessage", "showTyping", "autoSend"].every((key) => settings[key] === void 0 || typeof settings[key] === "boolean"))) return false;
-  return (candidates === void 0 || isCandidates(candidates)) && (candidatesNext == null || isIndex(candidatesNext)) && (caret === void 0 || isIndex(caret)) && ["lang", "composition", "dictation"].every((key) => value[key] === void 0 || typeof value[key] === "string") && ["ready", "dictating", "canDictate"].every((key) => value[key] === void 0 || typeof value[key] === "boolean");
+  return (candidates === void 0 || isCandidates(candidates)) && (candidatesNext == null || isIndex(candidatesNext)) && (caret === void 0 || isIndex(caret)) && ["lang", "composition", "dictation"].every((key) => value[key] === void 0 || typeof value[key] === "string") && ["dictating", "canDictate"].every((key) => value[key] === void 0 || typeof value[key] === "boolean");
 }
 function isPadInput(value) {
   if (!isRecord(value)) return false;
@@ -125,8 +125,7 @@ function createInput({
   const gripping = () => held.has("left/grip") || held.has("right/grip");
   const composing = () => !!kb?.composition || choices.length > 0;
   const auxiliary = () => dual && !composing() ? auxPage : "candidates";
-  const engineReady = () => kb?.status === void 0 ? kb?.ready === true : kb.status === "ready";
-  const ready = () => engineReady() && kb?.pack?.layoutName === "t9-keys" && !voicePhase && !kb.dictating && !kb.settings?.pinMessage;
+  const ready = () => kb?.status === "ready" && kb?.pack?.layoutName === "t9-keys" && !voicePhase && !kb.dictating && !kb.settings?.pinMessage;
   const more = () => (page + 1) * 8 < choices.length || next != null;
   const current = () => choices.slice(page * 8, page * 8 + 8);
   function setPerformanceMode(value) {
@@ -470,7 +469,7 @@ function createInput({
       layerHold = null;
     }
     if (quick || menuHold) paint();
-    else if (voicePhase && engineReady() && !kb?.settings?.pinMessage) paint();
+    else if (voicePhase && kb?.status === "ready" && !kb?.settings?.pinMessage) paint();
     else if (!ready()) suspend();
     else paint();
   }

@@ -1,13 +1,6 @@
 # Ayanoo九键输入法 1.0.1
 
-> 本输入法为 FoxPanel 0.5 打造。0.4.2 为实验性适配，已验证 0.4.2-beta.1 的组件加载和输入流程，尚未在头显上实测。
-
-## 版本说明
-
-两个包都使用 `ayano.vrstickt9`。请按 FoxPanel 版本选择一个，避免互相覆盖。
-
-- [FoxPanel 0.5 正式包](https://github.com/aoipobaizhi/ayano.vrstickt9/releases/download/v1.0.1/AyanooT9-1.0.1-FoxPanel-0.5.zip) 适用于从 0.5.0-beta.1 开始的 0.5 系列。
-- [FoxPanel 0.4.2 实验包](https://github.com/aoipobaizhi/ayano.vrstickt9/releases/download/v1.0.1/AyanooT9-1.0.1-FoxPanel-0.4.2-experimental.zip) 使用旧版组件清单、键盘状态和画布刷新接口。
+适用于 FoxPanel 0.5.0-beta.1 起的 0.5 系列。[下载 1.0.1 正式包](https://github.com/aoipobaizhi/ayano.vrstickt9/releases/download/v1.0.1/AyanooT9-1.0.1-FoxPanel-0.5.zip)
 
 ## 使用说明
 
@@ -149,12 +142,12 @@
 输入面板和快捷设置的刷新率上限随档位变化。SteamVR 仍按追踪帧更新轮盘的位置并读取摇杆和按键。
 
 1. 本包包含 Quest Touch、PICO、Valve Index 手柄绑定。启用与当前 FoxPanel 版本配套的 SteamVR 组件、输入法、九宫格键盘和九宫格拼音。置顶时面板会暂停编辑。不希望对方预览草稿时，请关闭「自动送出」。
-2. FoxPanel 0.4.2-beta.1 请安装 `AyanooT9-1.0.1-FoxPanel-0.4.2-experimental.zip`，0.5.0-beta.1 请安装 `AyanooT9-1.0.1-FoxPanel-0.5.zip`。两个包使用同一组件 ID，按宿主版本选一个即可。在 SteamVR 组件的「手柄输入面板」中选择或填写 `ayano.vrstickt9`，点 ✓ 保存。要切回内置输入法可恢复原值，通常为 yanuo.pad-input。
+2. 安装 `AyanooT9-1.0.1-FoxPanel-0.5.zip`。在 SteamVR 组件的「手柄输入面板」中选择或填写 `ayano.vrstickt9`，点 ✓ 保存。要切回内置输入法可恢复原值，通常为 yanuo.pad-input。
 3. 右键点击 Windows 托盘中的 FoxPanel 图标，选「退出」，再重开应用。只关闭主窗口可能保留旧的动作清单。确认两个手柄都在追踪中，收起 SteamVR 系统菜单，再长按左摇杆唤出面板。
 4. 若提示「未加载右摇杆推幅」，请从托盘退出 FoxPanel 后重开。若提示「右摇杆推幅未绑定」或「左摇杆未绑定」，请检查 SteamVR 中 FoxPanel 的控制器设置。双轮盘模式下，两个摇杆的 position 分别对应 LeftStick 和 RightStick。单轮盘模式下，检查「单右杆」或「单左杆」动作集，只需绑定打字侧的 position。排查时可先短按左扳机输入 5。
 
 ## 本地验证
 
-在仓库根目录运行 `npm ci --ignore-scripts` 安装开发依赖。`npm run check` 检查类型、代码和输入逻辑，`npm run pack:vrstick` 生成正式包和预览，`npm run pack:vrstick:042` 生成实验包。使用 `node tools/verify-vrstick-xr.mjs` 核对本机动作清单和绑定。退出码 2 表示单杆或双杆绑定尚未就绪，退出码 0 表示磁盘清单完整。实际推幅、振动、游戏移动和显示效果仍需在头显内确认。
+在仓库根目录运行 `npm ci --ignore-scripts` 安装开发依赖。`npm run check` 检查类型、代码和输入逻辑，`npm run pack:vrstick` 生成正式包和预览。使用 `node tools/verify-vrstick-xr.mjs` 核对本机动作清单和绑定。退出码 2 表示单杆或双杆绑定尚未就绪，退出码 0 表示磁盘清单完整。实际推幅、振动、游戏移动和显示效果仍需在头显内确认。
 
 `node tools/verify-vrstick-rime.mjs` 可接 FoxPanel 的 resources/app 目录作为参数。脚本使用临时 Rime 词库，分别测试双轮盘模式和单轮盘模式。单轮盘测试覆盖左杆保持偏转、按 X/Y 或换键后的 A/B 选中第 2、5 项，再按右扳机确认。

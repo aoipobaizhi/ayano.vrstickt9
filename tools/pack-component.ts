@@ -1,7 +1,6 @@
-// 先构建入口，再执行 node tools/pack-component.ts [--legacy] [组件目录…]。
-// 正式包和实验包共用运行文件。适配 0.4.2 时只在暂存目录中转换清单。
+// 先构建入口，再执行 node tools/pack-component.ts [组件目录…]。
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempDisposableSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempDisposableSync, readFileSync, readdirSync, renameSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -85,31 +84,16 @@ function componentFiles(dir: string, prefix = ''): string[] {
   return files;
 }
 
-function legacyManifest(raw: Data): Data {
-  const provides = raw['provides'];
-  if (!isRecord(provides) || !isRecord(provides['vrstickt9-hud'])) throw Error('缺少输入画布的服务声明');
-  // 0.4.2 的服务列表只能表达名称，不允许静默丢弃版本等服务元数据。
-  if (Object.values(provides).some(meta => !isRecord(meta) || Object.keys(meta).length > 0)) {
-    throw Error('服务声明包含 0.4.2 不支持的元数据');
-  }
-  const legacy: Data = { ...raw, provides: Object.keys(provides) };
-  delete legacy['sdk'];
-  return legacy;
-}
-
-function pack(dir: string, legacy: boolean): void {
+function pack(dir: string): void {
   const { raw, id, version, refs } = manifestOf(dir);
-  if (legacy && id !== t9) throw Error('--legacy 仅适用于 Ayanoo 九键输入法');
   const files = id === t9 ? runtimeFiles(dir, raw) : componentFiles(dir);
   for (const ref of refs) if (!files.includes(ref)) throw Error(`包内缺少清单引用的文件：${ref}`);
 
-  const target = legacy ? '0.4.2-experimental' : '0.5';
-  const name = id === t9 ? `AyanooT9-${version}-FoxPanel-${target}.zip` : id + '.zip';
+  const name = id === t9 ? `AyanooT9-${version}-FoxPanel-0.5.zip` : id + '.zip';
   mkdirSync(output, { recursive: true });
   using stage = mkdtempDisposableSync(join(output, 'component-'));
   const manifest = join(stage.path, 'component.json');
-  if (legacy) writeFileSync(manifest, JSON.stringify(legacyManifest(raw), null, 2) + '\n');
-  else copyFileSync(join(dir, 'component.json'), manifest);
+  copyFileSync(join(dir, 'component.json'), manifest);
   for (const file of files) {
     const source = join(dir, file);
     if (!lstatSync(source).isFile()) throw Error(`不是普通文件：${file}`);
@@ -123,9 +107,8 @@ function pack(dir: string, legacy: boolean): void {
   console.log(relative(root, join(output, name)));
 }
 
-function directories(args: string[], legacy: boolean): string[] {
+function directories(args: string[]): string[] {
   if (args.length) return args.map(arg => resolve(arg));
-  if (legacy) return [join(root, t9)];
   return readdirSync(root, { withFileTypes: true })
     .filter(item => item.isDirectory() && !item.name.startsWith('.') && !['node_modules', 'dist', 'test', 'tools'].includes(item.name))
     .map(item => join(root, item.name))
@@ -133,11 +116,10 @@ function directories(args: string[], legacy: boolean): string[] {
 }
 
 const args = process.argv.slice(2);
-const legacy = args.includes('--legacy');
-const dirs = directories(args.filter(arg => arg !== '--legacy'), legacy);
+const dirs = directories(args);
 if (!dirs.length) throw Error('未找到组件目录');
 for (const dir of dirs) {
-  try { pack(dir, legacy); }
+  try { pack(dir); }
   catch (error) {
     console.error(`${dir}：${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;

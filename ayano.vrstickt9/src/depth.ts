@@ -113,16 +113,6 @@ function samePlane(a: Plane, b: XrPlace | null): boolean {
   return !!b && 'space' in b && a.space === b.space && a.mat.every((value, i) => value === b.mat[i]);
 }
 
-// 0.4.2 没有 repaint 序号，通过恢复绘制触发重画，仍须等纹理尺寸和显示回执。
-function requestRepaint(feed: CanvasFeed): number {
-  if (typeof feed.repaint === 'function') return feed.repaint() ?? 0;
-  if (typeof feed.setPainting === 'function') {
-    feed.setPainting(false);
-    feed.setPainting(true);
-  }
-  return 0;
-}
-
 interface CanvasStream {
   feed: CanvasFeed;
   fits(state: XrLayerState | undefined, nowMs: number): state is XrLayerState;
@@ -146,7 +136,7 @@ function canvasStream(ctx: MainContext, entry: string, profile: DisplayProfile, 
   function apply(next: DisplayProfile) {
     feed.setFrameRate(next.fps);
     feed.resize(next.width, next.height);
-    requestRepaint(feed);
+    feed.repaint();
   }
   return {
     feed,
@@ -205,7 +195,7 @@ function createSpatial(ctx: MainContext, handle: Layers, config: Partial<Config>
   function redraw() {
     if (!stream) return;
     hadTexture = false;
-    try { repaint = requestRepaint(stream.feed); } catch { dispose(); }
+    try { repaint = stream.feed.repaint(); } catch { dispose(); }
   }
   function onState(state: PanelPageState) {
     if (disposed) return;
@@ -373,7 +363,7 @@ export function createDepth(ctx: MainContext, handle: Layers, config: Partial<Co
   function redraw() {
     if (!stream) return;
     hadTexture = false;
-    try { repaint = requestRepaint(stream.feed); } catch { stop(true); }
+    try { repaint = stream.feed.repaint(); } catch { stop(true); }
   }
   function update(model: DisplayModel | null) {
     if (closed) return;

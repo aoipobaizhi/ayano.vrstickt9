@@ -4,7 +4,7 @@ import { createInput, isKeyboard, isPadInput } from '../ayano.vrstickt9/src/inpu
 import type { HudModel, InputAction, InputKeyboard, InputOptions } from '../ayano.vrstickt9/src/input.ts';
 
 const keyboard: InputKeyboard = {
-  ready: true,
+  status: 'ready',
   text: '示例',
   pack: { layoutName: 't9-keys', schema: 't9_pinyin' },
   settings: {},
@@ -83,13 +83,11 @@ test('无效的手柄事件不能触发按键或改变预选词', () => {
   assert.deepEqual(actions, []);
 });
 
-test('0.4.2 读取 ready，0.5 优先使用 status，失败和部署中都不能输入', () => {
+test('引擎就绪后才允许输入，缺少状态、部署中和失败时均暂停', () => {
   const { input, view } = setup();
   assert.equal(view().ready, true);
-  input.update({ ...keyboard, ready: false });
+  input.update({ ...keyboard, status: undefined });
   assert.equal(view().ready, false);
-  input.update({ ...keyboard, ready: false, status: 'ready' });
-  assert.equal(view().ready, true);
   for (const status of ['deploying', 'failed']) {
     input.update({ ...keyboard, status });
     assert.equal(view().ready, false);

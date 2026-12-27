@@ -95,13 +95,6 @@ export default {
         }
       });
       const stopTheme = watchEffect(reportTheme);
-      // 旧版 SteamVR 通过 setPainting 通知进入和退出。只报告原生面板的可见性，
-      // 不能用 stage.hidden 判断，否则独立画布接管后会误判为退出。
-      const reportVisible = () => {
-        if (!ctx.panel.preview) ctx.bus.send('ayano.vrstickt9/visible',ctx.panel.visible === true);
-      };
-      const readVisible = ctx.bus.on('ayano.vrstickt9/read-visible', reportVisible);
-      const stopVisible = watchEffect(reportVisible);
       const stop = watchEffect(() => {
         const state = ctx.state.value.value;
         if (!isRecord(state) || state['active'] !== true || (state['compactVisible'] === true && !ctx.panel.preview) ||
@@ -121,8 +114,6 @@ export default {
       });
       return () => {
         unlisten(); stop(); stopTheme(); readTheme(); setTheme();
-        stopVisible(); readVisible();
-        if (!ctx.panel.preview) ctx.bus.send('ayano.vrstickt9/visible',false);
         hud.dispose(); stage.remove();
       };
     }));

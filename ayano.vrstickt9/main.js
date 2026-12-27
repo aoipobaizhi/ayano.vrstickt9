@@ -1,7 +1,7 @@
 // 由 src/main.ts 生成，请修改源码。
 // ayano.vrstickt9/src/main.ts
-import { createInput, isKeyboard } from "./input.js?v=1.0.1-1a072101aebe";
-import { createDepth, trackedHands } from "./depth.js?v=1.0.1-1a072101aebe";
+import { createInput, isKeyboard } from "./input.js?v=1.0.1-e539ab8c98c8";
+import { createDepth, trackedHands } from "./depth.js?v=1.0.1-e539ab8c98c8";
 
 // ayano.vrstickt9/src/types.ts
 var flags = [
@@ -169,25 +169,7 @@ function start(ctx, clock) {
     dark = value;
     session?.flow?.update(keyboard(kb.state), void 0, dark);
   });
-  let legacyVisible = false, legacyConnected = false;
-  const legacyPanel = () => {
-    const state = panels.state;
-    return isRecord(state) && state["connected"] === true && !("pad" in state);
-  };
-  const selected = () => !disposed && (panels.state?.pad === ctx.id || legacyVisible && legacyPanel());
-  function syncPanel() {
-    const connected = legacyPanel();
-    if (!connected) legacyVisible = false;
-    const ask = connected && !legacyConnected;
-    legacyConnected = connected;
-    if (ask) ctx.bus.send?.("ayano.vrstickt9/read-visible");
-    sync();
-  }
-  ctx.bus.on("ayano.vrstickt9/visible", (value) => {
-    if (disposed || !legacyPanel() || typeof value !== "boolean" || value === legacyVisible) return;
-    legacyVisible = value;
-    sync();
-  });
+  const selected = () => !disposed && panels.state?.pad === ctx.id;
   let speech = null;
   function finishSpeech() {
     speech?.stopTimer?.();
@@ -458,8 +440,8 @@ function start(ctx, clock) {
     if (speech) finishSpeech();
   });
   kb.watch(sync);
-  panels.watch(syncPanel);
-  syncPanel();
+  panels.watch(sync);
+  sync();
 }
 export {
   main_default as default,

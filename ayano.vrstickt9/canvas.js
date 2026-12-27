@@ -68,8 +68,8 @@ function isQuickModel(value) {
 }
 
 // ayano.vrstickt9/src/canvas.ts
-import { mountBubbleSheet, mountHud } from "./hud.js?v=1.0.1-1a072101aebe";
-import { sheetProfile } from "./layout.js?v=1.0.1-1a072101aebe";
+import { mountBubbleSheet, mountHud } from "./hud.js?v=1.0.1-e539ab8c98c8";
+import { sheetProfile } from "./layout.js?v=1.0.1-e539ab8c98c8";
 var canvas_default = {
   name: "ayano.vrstickt9",
   apply(ctx) {
