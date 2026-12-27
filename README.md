@@ -4,7 +4,7 @@
 
 用 VR 手柄在 FoxPanel 中输入拼音。拨动摇杆选择字母组，松杆回中录入，再用右扳机确认候选词。支持单轮盘和双轮盘两种模式。
 
-[手柄操作与设置](ayano.vrstickt9/README.md) · [组件清单](ayano.vrstickt9/component.json) · [SteamVR 绑定](ayano.vrstickt9/vr/)
+[🏠 FoxPanel 仓库](https://github.com/konkon-lab/FoxPanel) · [手柄操作与设置](ayano.vrstickt9/README.md) · [组件清单](ayano.vrstickt9/component.json) · [SteamVR 绑定](ayano.vrstickt9/vr/)
 
 ## 离线练习
 
