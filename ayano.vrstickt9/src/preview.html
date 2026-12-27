@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Ayanoo九键输入法 · Quest 手柄预览与练习</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;font:15px/1.5 "Segoe UI Variable Text","Microsoft YaHei UI",sans-serif}
+  body {
+    --edge:clamp(18px,4.6vh,60px);
+    --ink:#101010;--muted:#5a5a5a;--accent:#383838;--line:#0002;
+    --desk:#e0e1e2;--stage:#cfd2d5;--key:#f7f7f8;--hover:#fff;--tint:#c5c8cb;
+    --switch:#aaa;--on:#444;--keycap:#252525;--keytext:white;
+    isolation:isolate;overflow:hidden;display:flex;flex-direction:column;
+    color:var(--ink);background:var(--desk);
+  }
+  body.dark {
+    color-scheme:dark;
+    --ink:#f6f6f6;--muted:#c9c9c9;--accent:#bdd3e4;--line:#fff2;
+    --desk:#222;--stage:#222;--key:#333;--hover:#484848;--tint:#606060;
+    --switch:#444;--on:#808080;--keycap:#f3f3f3;--keytext:#191919;
+  }
+  body::before {
+    content:"";position:absolute;inset:0;z-index:-1;
+    background:url("SCENE_IMAGE") center/cover;
+    filter:grayscale(1);
+  }
+  body.dark:not(.practice)::before{filter:grayscale(1) brightness(.36)}
+  nav,.brand,.switch,.controls,button{display:flex;align-items:center}
+  nav,.controls{padding:0 clamp(20px,4.2vw,100px)}
+  nav {justify-content:space-between;gap:12px;padding-top:var(--edge);z-index:1}
+  .brand{font-size:24px;font-weight:630;letter-spacing:-.02em;gap:11px;line-height:1;white-space:nowrap}
+  .brand svg{width:106px;height:33px}
+  #quick-key{margin-right:auto;margin-left:10px;user-select:none;touch-action:none;font-size:14px}
+  #quick-key kbd{display:grid;place-items:center;width:22px;height:22px;background:var(--keycap);
+    color:var(--keytext);border-radius:50%;font:inherit;font-size:13px;font-weight:600}
+  #quick-key:is(.held,[aria-expanded=true]) kbd{background:var(--keytext);color:var(--keycap)}
+  .controls button:disabled{opacity:.42;cursor:default}
+  #show-candidates:disabled[aria-pressed=true]{opacity:1;transition:none}
+  .switch {gap:32px}
+  .highlight,.highlight label{display:flex;align-items:center;gap:8px}
+  .highlight{padding-left:22px;border-left:1px solid var(--line);font-size:14px;white-space:nowrap}
+  .highlight label,#highlight{cursor:pointer}
+  #highlight{appearance:none;width:24px;height:24px;padding:2px;border:1px solid var(--muted);border-radius:50%;background:transparent}
+  #highlight::-webkit-color-swatch-wrapper{padding:0}
+  #highlight::-webkit-color-swatch{border:0;border-radius:50%}
+  #highlight::-moz-color-swatch{border:0;border-radius:50%}
+  #highlight-reset{padding:4px;opacity:.8}
+  #highlight-reset:disabled{opacity:.32;cursor:default}
+  #highlight-reset svg{width:16px;height:16px}
+  button {
+    position:relative;justify-content:center;gap:9px;padding:9px 0;cursor:pointer;
+    font:inherit;font-weight:500;color:inherit;white-space:nowrap;outline-offset:5px;
+    background:none;border:none;transition:opacity .16s;
+  }
+  button svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65}
+  .switch button{opacity:.62}
+  .switch button[aria-pressed=true],button:hover,.controls button:hover,.controls button[aria-pressed=true]{opacity:1}
+  .switch button[aria-pressed=true]::after,.controls button[aria-pressed=true]::after{
+    content:"";position:absolute;left:0;right:0;bottom:1px;height:2px;background:currentColor;
+  }
+  #app{flex:1;min-height:0}
+  .tools{padding-bottom:var(--edge);color:#fff}
+  .controls{flex-wrap:wrap;justify-content:center;gap:5px clamp(16px,2.2vw,42px)}
+  .controls button{opacity:.84;font-size:14px}
+  #demo{margin-right:auto;font-size:16px;opacity:1}
+  #demo svg{width:17px;height:17px;fill:currentColor;stroke-width:1}
+  #scale{margin-left:10px}
+  .practice::before{background:var(--desk)}
+  .practice nav{padding-block:16px}
+  .practice .tools{padding-block:8px 16px;color:var(--ink)}
+  .practice #scale{display:none}
+  @media(max-width:1000px){
+    .brand{font-size:19px;gap:7px}.brand svg{width:84px;height:26px}
+    .switch{gap:18px}.controls{gap:14px}button{gap:6px}
+    .switch button,.controls button,#demo{font-size:13px}
+    .controls button svg{width:15px;height:15px}
+    #scale{margin-left:0}
+  }
+  @media(max-width:810px){
+    #quick-key{margin-left:0;font-size:13px}
+    .controls{gap:6px 18px}
+    .controls button{font-size:12px;padding-block:5px}
+    #demo{width:100%;font-size:14px}
+    #scale span,#clear span{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  }
+  @media(max-width:680px){#quick-key span{display:none}}
+  @media(max-width:555px){
+    .controls{gap:5px 12px}
+    .controls button{gap:3px}
+    .controls [aria-pressed] svg{display:none}
+  }
+  @media(max-width:470px){
+    .highlight{padding-left:10px;gap:3px}
+    .highlight label span{display:none}
+    .switch{gap:11px}
+  }
+  @media(max-width:490px){
+    .controls{padding-inline:10px;column-gap:6px}
+    .brand{font-size:0;gap:0}
+  }
+  @media(max-height:470px){body{--edge:8px}nav{padding-block:7px}.controls button{padding-block:6px}}
+</style>
+<body>
+<nav aria-label="预览模式">
+  <div class="brand"><!-- BRAND_ICON -->九键输入法</div>
+  <button type="button" id="quick-key" aria-expanded="false">
+    <kbd>B</kbd><span>长按打开设置</span>
+  </button>
+  <div class="switch">
+    <button id="scene" aria-pressed="true">头显预览</button>
+    <button id="practice" aria-pressed="false">按键练习</button>
+    <div class="highlight">
+      <label title="选择扇区高亮色"><input id="highlight" type="color" value="#383838" aria-label="扇区高亮色"><span>高亮色</span></label>
+      <button id="highlight-reset" type="button" title="恢复默认高亮色" aria-label="恢复默认高亮色" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v6h6M4 11a8 8 0 1 1 1 6"/></svg>
+      </button>
+    </div>
+  </div>
+</nav>
+<div id="app"></div>
+<div class="tools">
+  <div class="controls" role="group" aria-label="练习控制">
+    <button id="demo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5v15l13-7.5z"/></svg><span>演示「你好」</span>
+    </button>
+    <button id="key-guide-toggle" type="button" aria-pressed="true" title="隐藏按键提示，只保留模拟语音按钮">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.5m3.5 0h.5m3.5 0h.5m3.5 0h.5M6 12h.5m3.5 0h.5m3.5 0h.5m3.5 0h.5M9 15h6"/></svg>按键提示
+    </button>
+    <button id="show-candidates" type="button" aria-pressed="true" title="隐藏整页候选栏，拼音仍会显示">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M9 9v6m6-6v6"/></svg>候选栏
+    </button>
+    <button id="bar" aria-pressed="false" title="切换到单轮盘模式，用 X / Y 逐词选择，按右扳机确认">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 8-4 4 4 4m12-8 4 4-4 4M2 12h20"/></svg>单轮盘模式
+    </button>
+    <button id="swap" aria-pressed="true" title="右摇杆输入拼音，左摇杆选词或输入符号、数字。关闭后，两个摇杆的功能互换。">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>右手打字
+    </button>
+    <button id="swap-buttons" aria-pressed="false" title="选词时用 X / Y 翻页。A 退格，B 取消，长按 B 打开快捷设置。">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="15" r="4"/><circle cx="17" cy="9" r="4"/></svg>交换 AB / XY
+    </button>
+    <button id="scale">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 5 5M7 10h6"/></svg><span>缩小面板</span>
+    </button>
+    <button id="clear">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v6h6M4 11a8 8 0 1 1 1 6"/></svg><span>重新输入</span>
+    </button>
+  </div>
+</div>
+<script type="module">/* BUNDLE */</script>
+</body></html>

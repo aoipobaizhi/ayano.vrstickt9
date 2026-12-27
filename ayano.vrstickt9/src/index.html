@@ -1,0 +1,4159 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#070b0b">
+<title>VRStick IME · 双摇杆输入台</title>
+<style>
+/* ============================================================
+   VRStick IME — external display demo
+   Design language: dark spatial instrument, lime/amber accents
+   ============================================================ */
+:root {
+  --bg: #070b0b;
+  --panel: #111818;
+  --panel-2: #0c1212;
+  --line: rgba(222, 243, 226, 0.09);
+  --line-strong: rgba(222, 243, 226, 0.16);
+  --text: #edf4e8;
+  --muted: #8ea29a;
+  --dim: #657a72;
+  --lime: #c7f36b;
+  --lime-soft: rgba(199, 243, 107, 0.12);
+  --cyan: #7ad7ff;
+  --amber: #ffc56b;
+  --amber-soft: rgba(255, 197, 107, 0.12);
+  --red: #ff8378;
+  --radius: 22px;
+  --mono: "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  --sans: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif;
+}
+
+* { box-sizing: border-box; }
+html { scrollbar-gutter: stable; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.05) 0.8px, transparent 0.8px);
+  background-size: 24px 24px;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.75), transparent 72%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.75), transparent 72%);
+}
+.ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 46% 34% at 8% 4%, rgba(199, 243, 107, 0.09), transparent 70%),
+    radial-gradient(ellipse 42% 36% at 96% 10%, rgba(122, 215, 255, 0.065), transparent 72%),
+    radial-gradient(ellipse 60% 46% at 50% 108%, rgba(199, 243, 107, 0.045), transparent 75%);
+}
+body.dialog-open { overflow: hidden; }
+::selection { background: rgba(199, 243, 107, 0.85); color: #10160c; }
+button, select, input { font-family: inherit; }
+button { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.dot-sep { color: #4d6259; padding: 0 2px; }
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 21px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-bottom-color: rgba(255, 255, 255, 0.17);
+  color: #c1d2c8;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1;
+}
+
+/* ---------- top bar ---------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: rgba(7, 11, 11, 0.82);
+  border-bottom: 1px solid rgba(224, 244, 227, 0.06);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+}
+.topbar-inner {
+  max-width: 1720px;
+  margin: 0 auto;
+  height: 74px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand-mark {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(199, 243, 107, 0.18), rgba(199, 243, 107, 0.035));
+  border: 1px solid rgba(199, 243, 107, 0.25);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.brand-mark svg { width: 31px; height: 31px; display: block; }
+.brand-copy { min-width: 0; }
+.brand-line { display: flex; align-items: center; gap: 7px; line-height: 1; }
+.brand-name { font-size: 21px; font-weight: 720; letter-spacing: -0.025em; color: #f1f8ea; }
+.brand-ime {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--lime);
+  padding: 3px 5px 2px;
+  border-radius: 6px;
+  border: 1px solid rgba(199, 243, 107, 0.28);
+  background: rgba(199, 243, 107, 0.07);
+}
+.brand-tag {
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: 0.11em;
+  color: #7f958c;
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(224, 244, 227, 0.09);
+  margin-left: 2px;
+}
+.brand-sub {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  letter-spacing: 0.03em;
+  color: #8ca198;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.top-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
+.top-buttons { display: flex; align-items: center; gap: 4px; }
+.pad-pill {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  max-width: 300px;
+  padding: 8px 10px 8px 11px;
+  border-radius: 14px;
+  border: 1px solid rgba(224, 244, 227, 0.11);
+  background: rgba(18, 27, 26, 0.76);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+.pad-pill:hover { border-color: rgba(199, 243, 107, 0.35); background: rgba(22, 32, 31, 0.92); }
+.pad-pill:active { transform: translateY(1px); }
+.pad-status-dot {
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #71867e;
+  box-shadow: 0 0 0 3px rgba(113, 134, 126, 0.12);
+}
+.pad-pill.is-on { border-color: rgba(199, 243, 107, 0.3); background: rgba(24, 36, 29, 0.82); }
+.pad-pill.is-on .pad-status-dot {
+  background: var(--lime);
+  box-shadow: 0 0 0 3px rgba(199, 243, 107, 0.14), 0 0 14px rgba(199, 243, 107, 0.55);
+}
+.pad-pill.is-unsupported .pad-status-dot { background: var(--red); box-shadow: 0 0 0 3px rgba(255, 131, 120, 0.12); }
+.pad-ico { flex: 0 0 22px; width: 22px; height: 22px; color: #a9bdb3; }
+.pad-pill.is-on .pad-ico { color: var(--lime); }
+.pad-pill-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.pad-pill-copy strong { font-size: 12px; font-weight: 650; line-height: 1.25; color: #e7f1e9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pad-pill-copy small { font-size: 10.5px; line-height: 1.25; color: #80948c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+.pad-chevron { flex: 0 0 14px; width: 14px; height: 14px; color: #647970; }
+.tool-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #a7bbb2;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.tool-btn:hover { background: rgba(255, 255, 255, 0.045); border-color: rgba(224, 244, 227, 0.08); color: #eaf3e8; }
+.tool-btn .ico { flex: 0 0 16px; width: 16px; height: 16px; }
+.tool-btn.is-on { color: #dff7b2; }
+.tool-btn.is-pending .ico { color: var(--amber); }
+.tool-btn.is-off { color: #788d84; }
+.tool-btn.danger-hover:hover { color: #ffc0b8; border-color: rgba(255, 131, 120, 0.22); background: rgba(255, 131, 120, 0.06); }
+
+/* ---------- layout ---------- */
+.layout {
+  position: relative;
+  z-index: 1;
+  max-width: 1720px;
+  margin: 0 auto;
+  padding: 14px 24px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.24fr) minmax(0, 0.92fr);
+  grid-template-areas: "left center right";
+  gap: 16px;
+  align-items: stretch;
+}
+.panel-left { grid-area: left; }
+.composer { grid-area: center; }
+.panel-right { grid-area: right; }
+.panel {
+  position: relative;
+  min-width: 0;
+  padding: 20px 20px 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(19, 27, 26, 0.94), rgba(12, 18, 18, 0.96));
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+.panel::before {
+  content: "";
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(199, 243, 107, 0.48), transparent);
+  opacity: 0.4;
+  pointer-events: none;
+}
+.panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  color: #8ea89b;
+  text-transform: uppercase;
+}
+.eyebrow span { color: var(--lime); }
+.eyebrow i { font-style: normal; color: #4f655d; }
+.panel h2 { margin: 5px 0 0; font-size: 20px; font-weight: 650; letter-spacing: 0.01em; color: var(--text); }
+.head-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.025);
+  color: #9ab0a7;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.chip-lime { color: #d6f79e; border-color: rgba(199, 243, 107, 0.25); background: rgba(199, 243, 107, 0.07); }
+.chip-warn { color: #ffd08f; border-color: rgba(255, 197, 107, 0.3); background: rgba(255, 197, 107, 0.08); }
+.chip.is-hidden { display: none !important; }
+.phase-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+.phase-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.8; }
+.phase-chip[data-phase="idle"] { color: #a9bdb4; }
+.phase-chip[data-phase="none"] { color: var(--dim); }
+.phase-chip[data-phase="select"] { color: #d9ff9a; border-color: rgba(199, 243, 107, 0.35); background: rgba(199, 243, 107, 0.09); }
+.phase-chip[data-phase="select"]::before { animation: softPulse 1s ease-in-out infinite; }
+.phase-chip[data-phase="dwell"] { color: #ffd08f; border-color: rgba(255, 197, 107, 0.4); background: rgba(255, 197, 107, 0.1); }
+.phase-chip[data-phase="dwell"]::before { animation: softPulse 0.8s ease-in-out infinite; }
+.phase-chip[data-phase="lock"] { color: #ffb0a8; border-color: rgba(255, 131, 120, 0.35); background: rgba(255, 131, 120, 0.08); }
+
+/* ---------- spatial fields ---------- */
+.side-panel { display: flex; flex-direction: column; }
+.field-wrap { display: flex; align-items: center; justify-content: center; padding: 2px 0 4px; }
+.side-panel .field-wrap { flex: 1 1 auto; }
+.wheel-mode-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  margin-bottom: 9px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(224, 244, 227, 0.08);
+  background: rgba(8, 13, 13, 0.55);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.wheel-mode-dot { flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 3px rgba(199, 243, 107, 0.1); }
+.wheel-mode-caption { color: var(--dim); }
+.wheel-mode-bar strong { font-weight: 650; color: #e6f2e7; }
+.wheel-mode-hint { flex: 1 1 150px; min-width: 0; color: #7f958d; font-size: 10.5px; line-height: 1.5; }
+.wheel-mode-bar[data-wheel="symbol"] .wheel-mode-dot { background: var(--cyan); box-shadow: 0 0 0 3px rgba(122, 215, 255, 0.1); }
+.wheel-mode-bar[data-wheel="digit"] .wheel-mode-dot { background: var(--amber); box-shadow: 0 0 0 3px rgba(255, 197, 107, 0.1); }
+.field-svg {
+  display: block;
+  width: min(100%, 340px);
+  height: auto;
+  aspect-ratio: 1 / 1;
+  overflow: visible;
+  border-radius: 50%;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  filter: drop-shadow(0 24px 40px rgba(0, 0, 0, 0.35));
+}
+.field-svg.is-dragging { cursor: grabbing; }
+.field-svg.is-disabled { cursor: not-allowed; opacity: 0.5; filter: saturate(0.55) drop-shadow(0 24px 40px rgba(0, 0, 0, 0.25)); }
+.state-card.is-disabled .flow-strip { opacity: 0.35; }
+.field-svg [data-pointer="none"],
+.field-svg text { pointer-events: none; user-select: none; -webkit-user-select: none; }
+.field-disc { fill: rgba(11, 17, 17, 0.9); stroke: rgba(224, 244, 227, 0.16); stroke-width: 1.4; }
+.field-dots { opacity: 0.55; }
+.ring-outer { fill: none; stroke: rgba(224, 244, 227, 0.12); stroke-width: 1.4; }
+.ring-soft { fill: none; stroke: rgba(224, 244, 227, 0.065); stroke-width: 1; }
+.ring-guide { fill: none; stroke: rgba(224, 244, 227, 0.1); stroke-width: 1; stroke-dasharray: 1 5; }
+.ring-threshold { fill: none; stroke: rgba(199, 243, 107, 0.28); stroke-width: 1; stroke-dasharray: 2 6; }
+.tick { stroke: rgba(224, 244, 227, 0.16); stroke-width: 1.5; stroke-linecap: round; }
+.zone-base { fill: rgba(255, 255, 255, 0.012); stroke: rgba(224, 244, 227, 0.07); stroke-width: 1; }
+.zone-base.center { fill: rgba(199, 243, 107, 0.035); stroke: rgba(199, 243, 107, 0.17); }
+.boundary { stroke: rgba(224, 244, 227, 0.075); stroke-width: 1; }
+.zone-highlight {
+  opacity: 0;
+  fill: rgba(199, 243, 107, 0.15);
+  stroke: rgba(199, 243, 107, 0.56);
+  stroke-width: 1.25;
+  pointer-events: none;
+  transition: opacity 0.12s ease, fill 0.16s ease, stroke 0.16s ease;
+}
+.zone-highlight.is-on { opacity: 1; }
+.field-svg.is-dwell .zone-highlight.is-on { fill: rgba(255, 197, 107, 0.17); stroke: rgba(255, 197, 107, 0.7); }
+.dwell-arc {
+  fill: none;
+  stroke: var(--amber);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+.field-svg.is-dwelling .dwell-arc,
+.field-svg.is-dwell .dwell-arc { opacity: 1; }
+.cursor-trail {
+  fill: none;
+  stroke: rgba(199, 243, 107, 0.36);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+.cursor-vector { stroke: rgba(199, 243, 107, 0.48); stroke-width: 1.5; stroke-dasharray: 3 5; pointer-events: none; transition: opacity 0.16s ease; }
+.cursor-halo {
+  fill: rgba(199, 243, 107, 0.14);
+  stroke: rgba(199, 243, 107, 0.23);
+  stroke-width: 1;
+  pointer-events: none;
+  transition: fill 0.15s ease, stroke 0.15s ease, opacity 0.15s ease;
+}
+.cursor-dot { fill: #efffd4; stroke: #0a1111; stroke-width: 2.2; pointer-events: none; transition: fill 0.15s ease, opacity 0.15s ease; }
+.field-svg:not(.is-active) .cursor-halo { opacity: 0.5; }
+.field-svg:not(.is-active) .cursor-dot { opacity: 0.68; }
+.field-svg:not(.is-active) .cursor-vector { opacity: 0.2; }
+.field-svg:not(.is-active) .cursor-trail { opacity: 0; }
+.field-svg.is-dwelling .cursor-halo { fill: rgba(255, 197, 107, 0.17); stroke: rgba(255, 197, 107, 0.3); }
+.field-svg.is-dwell .cursor-dot { fill: #ffe4b3; }
+.field-svg.is-dwell .cursor-trail { stroke: rgba(255, 197, 107, 0.44); }
+.field-svg.is-dwell .cursor-vector { stroke: rgba(255, 197, 107, 0.5); }
+.field-label { pointer-events: none; }
+.field-label .label-core {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.16s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.field-label.is-active .label-core { transform: scale(1.16); }
+.field-label .digit {
+  font-family: var(--sans);
+  font-size: 27px;
+  font-weight: 700;
+  fill: #dfeae0;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: rgba(9, 14, 14, 0.72);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.field-label.is-center .digit { font-size: 36px; fill: #e8f3e1; }
+.field-label.is-center.is-word .digit { font-size: 21px; letter-spacing: 0.02em; }
+.field-svg[data-wheel="digit"] .field-label:not(.is-center) .digit,
+.field-svg[data-wheel="symbol"] .field-label:not(.is-center) .digit { font-size: 25px; }
+.field-label .letters {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  fill: #7f958d;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: rgba(9, 14, 14, 0.66);
+  stroke-width: 2.5px;
+  stroke-linejoin: round;
+}
+.field-label.is-center .letters { font-size: 10.5px; }
+.field-label.is-active .digit { fill: #e4ffb0; }
+.field-label.is-active .letters { fill: #b7d887; }
+.field-svg.is-dwell .field-label.is-active .digit { fill: #ffe0ad; }
+.field-svg.is-dwell .field-label.is-active .letters { fill: #f3c88a; }
+.field-label.is-candidate .slot-no {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  fill: #82978f;
+  text-anchor: middle;
+}
+.field-label.is-candidate .slot-word {
+  font-family: var(--sans);
+  font-size: 14.5px;
+  font-weight: 650;
+  fill: #e0ece2;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: rgba(8, 13, 13, 0.82);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.field-label.is-candidate.is-active .slot-no { fill: #c7f36b; }
+.field-label.is-candidate.is-active .slot-word { fill: #e4ffb0; }
+.center-hint text { text-anchor: middle; pointer-events: none; font-family: var(--sans); }
+.center-hint .hint-title { font-size: 14px; font-weight: 700; letter-spacing: 0.06em; fill: #9fb3aa; paint-order: stroke; stroke: rgba(8, 13, 13, 0.8); stroke-width: 3px; }
+.center-hint .hint-sub { font-size: 9.5px; letter-spacing: 0.1em; fill: #6c8279; paint-order: stroke; stroke: rgba(8, 13, 13, 0.8); stroke-width: 2.5px; }
+
+.readout-row { display: grid; grid-template-columns: 1.25fr 0.78fr 0.95fr; gap: 8px; margin-top: 8px; }
+.readout {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(224, 244, 227, 0.07);
+  background: rgba(8, 13, 13, 0.62);
+}
+.readout span { font-size: 10.5px; letter-spacing: 0.04em; color: var(--dim); }
+.readout strong {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #d8e6dc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.state-card {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-height: 148px;
+  margin-top: 10px;
+  padding: 12px 13px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(11, 17, 17, 0.85), rgba(9, 14, 14, 0.7));
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+.state-card.is-ready {
+  border-color: rgba(255, 197, 107, 0.32);
+  background: linear-gradient(180deg, rgba(31, 25, 15, 0.72), rgba(11, 15, 14, 0.8));
+  box-shadow: inset 0 0 34px rgba(255, 197, 107, 0.05);
+}
+.state-row { display: flex; align-items: flex-start; gap: 12px; }
+.key-badge {
+  flex: 0 0 62px;
+  height: 62px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 15px;
+  border: 1px solid rgba(199, 243, 107, 0.2);
+  background: rgba(199, 243, 107, 0.07);
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+.key-badge-big { font-family: var(--mono); font-size: 27px; font-weight: 700; line-height: 1; color: #e4ffb0; }
+.key-badge-sub {
+  max-width: 52px;
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+  color: #9bb48a;
+}
+.state-card.is-ready .key-badge { background: rgba(255, 197, 107, 0.1); border-color: rgba(255, 197, 107, 0.38); }
+.state-card.is-ready .key-badge-big { color: #ffe0ad; }
+.state-card.is-ready .key-badge-sub { color: #d9b37d; }
+.state-copy { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.state-kicker { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.12em; color: #7f968d; }
+.state-title { font-size: 14.5px; font-weight: 650; line-height: 1.3; color: #edf5e9; overflow-wrap: anywhere; }
+.state-sub { font-size: 12px; line-height: 1.5; color: #90a59c; overflow-wrap: anywhere; }
+.dwell-meter { padding-top: 10px; border-top: 1px dashed rgba(224, 244, 227, 0.1); }
+.dwell-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; font-size: 11px; color: #8ea49b; }
+.dwell-head span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dwell-head .mono { flex: 0 0 auto; font-size: 10.5px; color: #b9c9c0; }
+.dwell-track { height: 5px; overflow: hidden; border-radius: 99px; background: rgba(224, 244, 227, 0.08); }
+.dwell-track i {
+  display: block;
+  width: 0%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #8fb84a, var(--lime));
+  transition: width 0.06s linear, background 0.2s ease;
+}
+.state-card.is-ready .dwell-head span:first-child,
+.state-card.is-ready .dwell-head .mono { color: #ffd08f; }
+.state-card.is-ready .dwell-track i { background: linear-gradient(90deg, #e0a34e, var(--amber)); }
+.dwell-meter.is-disabled .dwell-head { opacity: 0.5; }
+.dwell-meter.is-disabled .dwell-track { opacity: 0.35; }
+.flow-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(224, 244, 227, 0.1);
+  font-size: 10.5px;
+  color: #7f958d;
+}
+.flow-strip span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.flow-strip i {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(224, 244, 227, 0.06);
+  color: #a9beb5;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-style: normal;
+}
+.flow-strip b { color: #4f655d; font-weight: 400; }
+.control-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 12px 2px 0;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--dim);
+}
+
+/* ---------- composer ---------- */
+.composer { display: flex; flex-direction: column; gap: 12px; }
+.composer .panel-head { margin-bottom: 2px; }
+.output-card {
+  position: relative;
+  overflow: hidden;
+  padding: 15px 18px 13px;
+  border-radius: 18px;
+  border: 1px solid rgba(224, 244, 227, 0.09);
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(199, 243, 107, 0.07), transparent 46%),
+    #0b1111;
+}
+.output-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#transfer { margin-left:auto; background:var(--lime); color:#101918; font-weight:700; height:30px; padding:0 12px; border:0; border-radius:9px; cursor:pointer; }
+#transfer:disabled { background:var(--lime-soft); color:var(--muted); cursor:default; }
+#transfer:enabled:hover { background:#dcff9f; }
+.card-label, .char-count { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.12em; color: #80968d; }
+.char-count { letter-spacing: 0.04em; color: #637970; }
+.output-text {
+  min-height: 78px;
+  max-height: 188px;
+  overflow-y: auto;
+  margin: 8px 0 10px;
+  font-size: clamp(26px, 2.6vw, 38px);
+  font-weight: 650;
+  line-height: 1.34;
+  letter-spacing: 0.02em;
+  color: #f3f9ec;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(199, 243, 107, 0.25) transparent;
+}
+.output-text .placeholder { font-size: clamp(16px, 1.6vw, 20px); font-weight: 400; letter-spacing: 0.01em; color: #4f635c; }
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 0.9em;
+  margin-left: 4px;
+  border-radius: 2px;
+  background: var(--lime);
+  vertical-align: -0.08em;
+  animation: caretBlink 1.05s steps(2, start) infinite;
+}
+.compose-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 37px;
+  padding-top: 11px;
+  border-top: 1px solid rgba(224, 244, 227, 0.08);
+}
+.compose-label { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; color: #7f958d; }
+.compose-code {
+  max-width: 100%;
+  padding: 4px 8px 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(199, 243, 107, 0.18);
+  background: rgba(199, 243, 107, 0.08);
+  color: #dcf9a6;
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.12em;
+  overflow-wrap: anywhere;
+}
+.compose-code.is-empty { border-color: rgba(224, 244, 227, 0.07); background: rgba(255, 255, 255, 0.02); color: #566a62; letter-spacing: 0; }
+.compose-preview { flex: 1 1 180px; font-size: 12px; line-height: 1.5; color: #90a59c; }
+.compose-preview b { color: #e6f8ca; font-weight: 650; }
+.compose-preview.is-warn { color: #e8b78a; }
+
+.candidate-card, .board-card, .log-card {
+  padding: 13px 15px;
+  border-radius: 18px;
+  border: 1px solid rgba(224, 244, 227, 0.075);
+  background: rgba(9, 14, 14, 0.58);
+}
+.subhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.subhead h3 { margin: 0; font-size: 12px; font-weight: 650; letter-spacing: 0.07em; color: #b6c8bf; white-space: nowrap; }
+.sub-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: #70867d; }
+.candidate-rail {
+  display: flex;
+  gap: 8px;
+  min-height: 61px;
+  padding: 3px 2px 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(199, 243, 107, 0.25) transparent;
+}
+.candidate-rail::-webkit-scrollbar { height: 5px; }
+.candidate-rail::-webkit-scrollbar-thumb { background: rgba(199, 243, 107, 0.25); border-radius: 99px; }
+.cand {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 108px;
+  padding: 8px 13px 8px 9px;
+  border-radius: 13px;
+  border: 1px solid rgba(224, 244, 227, 0.085);
+  background: rgba(255, 255, 255, 0.022);
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+.cand .idx {
+  flex: 0 0 22px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.055);
+  color: #a5b9af;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.cand .text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.cand .word { font-size: 19px; font-weight: 650; line-height: 1.15; color: #ecf5e7; white-space: nowrap; }
+.cand .py { font-family: var(--mono); font-size: 10px; color: #7e938a; white-space: nowrap; }
+.cand.is-active {
+  border-color: rgba(199, 243, 107, 0.65);
+  background: rgba(199, 243, 107, 0.11);
+  box-shadow: 0 8px 24px rgba(199, 243, 107, 0.08), inset 0 0 0 1px rgba(199, 243, 107, 0.12);
+  transform: translateY(-2px);
+}
+.cand.is-active .idx { background: var(--lime); border-color: var(--lime); color: #12180b; }
+.cand.is-active .word { color: #f5ffdf; }
+.cand.is-active .py { color: #c4d99d; }
+.candidate-empty { display: flex; align-items: center; gap: 10px; min-height: 55px; padding: 2px 4px; color: #71867e; font-size: 12px; line-height: 1.5; }
+.candidate-empty .empty-glyph {
+  flex: 0 0 28px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  border: 1px dashed rgba(224, 244, 227, 0.13);
+  background: rgba(255, 255, 255, 0.03);
+  color: #81968d;
+  font-family: var(--mono);
+}
+
+.t9-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.t9-cell, .cand { cursor: pointer; touch-action: manipulation; }
+.t9-cell:disabled { opacity: 0.48; cursor: default; }
+.t9-cell:enabled:hover, .cand:hover { border-color: var(--lime); }
+.t9-cell:enabled:active, .cand:active { transform: scale(.97); }
+.t9-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 76px;
+  padding: 9px 12px 11px;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid rgba(224, 244, 227, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.028), rgba(255, 255, 255, 0.012));
+  transition: transform 0.16s cubic-bezier(0.2, 0.7, 0.2, 1), border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+.t9-cell .cell-num { font-family: var(--mono); font-size: 22px; font-weight: 700; line-height: 1; color: #dce9df; transition: color 0.16s ease; }
+.t9-cell .cell-letters { padding-left: 0.13em; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: 0.13em; color: #7d938a; transition: color 0.16s ease; }
+.t9-cell[data-key="1"] .cell-letters { padding-left: 0; font-family: var(--sans); font-size: 9.5px; letter-spacing: 0.02em; }
+.t9-cell .cell-ext {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 6px;
+  border: 1px solid rgba(199, 243, 107, 0.15);
+  background: rgba(199, 243, 107, 0.08);
+  color: #c6e48f;
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.t9-cell .cell-ext.is-wide { padding: 0 4px; font-size: 9px; }
+.t9-cell .cell-dwell {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 6px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: rgba(255, 197, 107, 0.12);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.t9-cell .cell-dwell i { display: block; width: calc(var(--dwell-progress, 0) * 100%); height: 100%; border-radius: inherit; background: var(--amber); }
+.t9-cell.is-active {
+  border-color: rgba(199, 243, 107, 0.55);
+  background: linear-gradient(180deg, rgba(199, 243, 107, 0.15), rgba(199, 243, 107, 0.04));
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.22), inset 0 0 0 1px rgba(199, 243, 107, 0.08);
+  transform: translateY(-2px);
+}
+.t9-cell.is-active .cell-num { color: #e1ffad; }
+.t9-cell.is-active .cell-letters { color: #a9c88b; }
+.t9-cell.is-active .cell-dwell { opacity: 1; }
+.t9-cell.is-dwell {
+  border-color: rgba(255, 197, 107, 0.7);
+  background: linear-gradient(180deg, rgba(255, 197, 107, 0.19), rgba(255, 197, 107, 0.045));
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.25), inset 0 0 24px rgba(255, 197, 107, 0.05);
+  transform: translateY(-2px) scale(1.025);
+}
+.t9-cell.is-dwell .cell-num { color: #ffe0ad; }
+.t9-cell.is-dwell .cell-letters { color: #d6b689; }
+.t9-cell.is-dwell .cell-ext { background: var(--amber); border-color: var(--amber); color: #17110a; }
+.board-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; font-size: 10.5px; color: #73887f; }
+.examples-label { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.1em; color: #61766d; }
+.examples { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; }
+.examples code {
+  padding: 2px 5px;
+  border-radius: 5px;
+  border: 1px solid rgba(199, 243, 107, 0.12);
+  background: rgba(199, 243, 107, 0.06);
+  color: #bfe28a;
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.log-card { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 118px; }
+.event-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.log-item { display: grid; grid-template-columns: 6px 55px minmax(0, 1fr); align-items: baseline; gap: 7px; font-size: 12px; line-height: 1.45; color: #a9bcb3; animation: logIn 0.2s ease both; }
+.log-dot { width: 6px; height: 6px; border-radius: 50%; background: #6a8077; transform: translateY(-1px); }
+.log-item[data-type="left"] .log-dot { background: var(--lime); }
+.log-item[data-type="dwell"] .log-dot { background: var(--amber); }
+.log-item[data-type="right"] .log-dot { background: var(--cyan); }
+.log-item[data-type="cancel"] .log-dot { background: var(--red); }
+.log-item[data-type="commit"] .log-dot { background: #f2ffe0; box-shadow: 0 0 8px rgba(199, 243, 107, 0.55); }
+.log-item[data-type="warn"] .log-dot { background: var(--amber); }
+.log-item[data-type="mode"] .log-dot { background: #b6a4ff; }
+.log-item[data-type="delete"] .log-dot { background: #ffad7a; }
+.log-item time { font-family: var(--mono); font-size: 10px; color: #61766d; }
+.log-msg { overflow-wrap: anywhere; }
+.log-item:first-child .log-msg { color: #dbe9da; }
+
+/* ---------- semantic principles ---------- */
+.principles {
+  position: relative;
+  z-index: 1;
+  max-width: 1720px;
+  margin: 14px auto 26px;
+  padding: 0 24px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.principle {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(224, 244, 227, 0.07);
+  background: rgba(10, 15, 15, 0.6);
+}
+.p-index { flex: 0 0 auto; padding-top: 1px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.04em; color: var(--lime); }
+.principle div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.principle strong { font-size: 12.5px; font-weight: 650; color: #e3eee6; }
+.principle span:not(.p-index) { font-size: 11px; line-height: 1.45; color: #80958c; }
+
+/* ---------- settings drawer ---------- */
+.settings-dialog {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(460px, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: #0d1414;
+  color: var(--text);
+  box-shadow: -30px 0 80px rgba(0, 0, 0, 0.55);
+}
+.settings-dialog[open] { animation: drawerIn 0.24s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.settings-dialog::backdrop { background: rgba(3, 7, 7, 0.68); backdrop-filter: blur(4px); animation: fadeIn 0.2s ease both; }
+.drawer-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border-left: 1px solid rgba(224, 244, 227, 0.1);
+  background:
+    radial-gradient(80% 30% at 100% 0%, rgba(199, 243, 107, 0.08), transparent 60%),
+    #0d1414;
+}
+.drawer-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 22px 22px 16px;
+  border-bottom: 1px solid rgba(224, 244, 227, 0.07);
+}
+.drawer-head h2 { margin: 5px 0 0; font-size: 20px; font-weight: 650; }
+.icon-round {
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(224, 244, 227, 0.11);
+  background: rgba(255, 255, 255, 0.03);
+  color: #aabcb4;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.icon-round:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
+.icon-round svg { width: 16px; height: 16px; }
+.drawer-body { flex: 1 1 auto; overflow-y: auto; padding: 4px 22px 22px; scrollbar-width: thin; scrollbar-color: rgba(199, 243, 107, 0.25) transparent; }
+.drawer-body::-webkit-scrollbar { width: 6px; }
+.drawer-body::-webkit-scrollbar-thumb { border-radius: 99px; background: rgba(199, 243, 107, 0.25); }
+.drawer-section { padding: 17px 0; border-bottom: 1px solid rgba(224, 244, 227, 0.065); }
+.drawer-section:last-child { border-bottom: 0; }
+.section-head { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+.section-no { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.06em; color: var(--lime); }
+.section-head h3 { flex: 1; margin: 0; font-size: 13.5px; font-weight: 650; color: #e8f2e9; }
+.text-btn { padding: 3px 4px; border: 0; border-radius: 5px; background: none; color: #b4d880; font: inherit; font-size: 11px; cursor: pointer; }
+.text-btn:hover { color: #dcffa3; background: rgba(199, 243, 107, 0.07); }
+.note { margin: 0 0 10px; font-size: 11.5px; line-height: 1.65; color: #8da39a; }
+.note.is-warn { color: #e9b98f; }
+.note.is-ok { color: #b4d492; }
+.device-list { display: flex; flex-direction: column; gap: 7px; margin-bottom: 9px; }
+.device-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(224, 244, 227, 0.085);
+  background: rgba(255, 255, 255, 0.022);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.device-row:hover { border-color: rgba(199, 243, 107, 0.24); background: rgba(199, 243, 107, 0.035); }
+.device-row.is-selected { border-color: rgba(199, 243, 107, 0.45); background: rgba(199, 243, 107, 0.065); }
+.device-row input { flex: 0 0 14px; width: 14px; height: 14px; margin: 0; accent-color: var(--lime); }
+.device-info { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.device-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; color: #e7f1e8; }
+.device-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 9.5px; color: #7c9188; }
+.device-tag { flex: 0 0 auto; padding: 3px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.045); color: #a5b9b0; font-family: var(--mono); font-size: 8.5px; white-space: nowrap; }
+.device-row.is-selected .device-tag { background: rgba(199, 243, 107, 0.14); color: #d9f7a4; }
+.empty-device { margin-bottom: 9px; padding: 12px 13px; border-radius: 12px; border: 1px dashed rgba(224, 244, 227, 0.14); color: #7e938a; font-size: 12px; line-height: 1.65; }
+.ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(224, 244, 227, 0.11);
+  background: rgba(255, 255, 255, 0.025);
+  color: #c4d5cc;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.ghost-btn:hover { border-color: rgba(199, 243, 107, 0.3); color: #e6f9cb; background: rgba(199, 243, 107, 0.06); }
+.ghost-btn svg { width: 13px; height: 13px; }
+.steps { margin: 12px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 7px; }
+.steps li { display: grid; grid-template-columns: 34px 1fr; gap: 8px; font-size: 11.5px; line-height: 1.55; color: #8da39a; }
+.steps b { font-size: 11.5px; font-weight: 600; color: #c8d9d0; }
+.axis-map-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 9px; }
+.axis-map-grid label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid rgba(224, 244, 227, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 11.5px;
+  color: #a7bbb2;
+}
+.mini-select {
+  padding: 4px 5px;
+  border-radius: 7px;
+  border: 1px solid rgba(224, 244, 227, 0.14);
+  background: #111a19;
+  color: #e4f0e6;
+  font-family: var(--mono);
+  font-size: 11px;
+  outline: none;
+  cursor: pointer;
+}
+.mini-select:focus-visible { border-color: var(--lime); }
+.slider-row { margin-bottom: 14px; }
+.slider-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 7px; }
+.slider-head label { font-size: 12px; font-weight: 550; color: #c7d8cf; }
+.slider-head output {
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(199, 243, 107, 0.14);
+  background: rgba(199, 243, 107, 0.07);
+  color: #dcf6aa;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 99px;
+  outline: none;
+  background: linear-gradient(90deg, var(--lime) 0 var(--fill, 50%), rgba(224, 244, 227, 0.11) var(--fill, 50%) 100%);
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--lime);
+  border: 3px solid #0e1615;
+  box-shadow: 0 0 0 1px rgba(199, 243, 107, 0.6), 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+input[type="range"]::-moz-range-thumb { width: 11px; height: 11px; border-radius: 50%; background: var(--lime); border: 3px solid #0e1615; }
+input[type="range"]:focus-visible { box-shadow: 0 0 0 3px rgba(199, 243, 107, 0.16); }
+.slider-row p { margin: 6px 0 0; font-size: 10.5px; line-height: 1.55; color: #7a8f86; }
+.fixed-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 0; font-size: 11px; color: #8ca198; }
+.fixed-note span { padding: 2px 5px; border-radius: 5px; border: 1px solid rgba(255, 197, 107, 0.16); background: rgba(255, 197, 107, 0.08); color: #ffcf8d; font-family: var(--mono); font-size: 9px; letter-spacing: 0.06em; }
+.fixed-note b { color: #ffd08f; font-family: var(--mono); font-weight: 600; }
+.dwell-setting { margin-top: 4px; padding-top: 12px; border-top: 1px dashed rgba(224, 244, 227, 0.1); }
+.option-row { margin-top: 12px; padding-top: 12px; border-top: 1px dashed rgba(224, 244, 227, 0.1); }
+.option-row .slider-head { margin-bottom: 7px; }
+.option-row p { margin: 7px 0 0; font-size: 10.5px; line-height: 1.55; color: #7a8f86; }
+.setting-label { font-size: 12px; font-weight: 550; color: #c7d8cf; }
+.dwell-current {
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(199, 243, 107, 0.14);
+  background: rgba(199, 243, 107, 0.07);
+  color: #dcf6aa;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 11px;
+  border: 1px solid rgba(224, 244, 227, 0.09);
+  background: rgba(255, 255, 255, 0.025);
+}
+.seg-btn {
+  appearance: none;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #a4b8af;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.seg-btn:hover { color: #e7f4e2; background: rgba(255, 255, 255, 0.04); }
+.seg-btn.is-active { color: #15200d; background: var(--lime); border-color: var(--lime); box-shadow: 0 6px 16px rgba(199, 243, 107, 0.16); }
+.seg-btn:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+.dwell-setting p { margin: 7px 0 0; font-size: 10.5px; line-height: 1.55; color: #7a8f86; }
+.axis-monitor { display: flex; flex-direction: column; gap: 6px; }
+.axis-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) 46px; gap: 8px; align-items: center; font-family: var(--mono); font-size: 10px; color: #8ea39a; }
+.axis-name { color: #b4c8be; }
+.axis-track { position: relative; height: 6px; overflow: hidden; border-radius: 99px; background: rgba(224, 244, 227, 0.07); }
+.axis-track::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(224, 244, 227, 0.22); }
+.axis-fill { position: absolute; top: 0; bottom: 0; left: 50%; width: 0%; border-radius: 99px; background: var(--lime); opacity: 0.85; transition: left 0.05s linear, width 0.05s linear; }
+.axis-value { text-align: right; color: #c6d8ce; font-variant-numeric: tabular-nums; }
+.axis-empty { padding: 10px 12px; border-radius: 10px; border: 1px dashed rgba(224, 244, 227, 0.12); font-size: 11.5px; color: #768b82; }
+.cheatsheet { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.cheatsheet div { display: grid; grid-template-columns: 68px 1fr; gap: 9px; font-size: 11.5px; line-height: 1.6; }
+.cheatsheet dt { font-weight: 600; color: #cbdcd3; }
+.cheatsheet dd { margin: 0; color: #899e95; }
+.cheatsheet kbd { margin: 0 1px; }
+.drawer-foot { flex: 0 0 auto; padding: 11px 22px 13px; border-top: 1px solid rgba(224, 244, 227, 0.07); background: rgba(7, 11, 11, 0.35); color: #61766d; font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.04em; }
+
+/* ---------- toast ---------- */
+.toast-host {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(92vw, 540px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 100%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(199, 243, 107, 0.24);
+  background: rgba(16, 25, 24, 0.96);
+  color: #e9f3e6;
+  font-size: 12px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(12px);
+  animation: toastIn 0.22s ease both;
+}
+.toast-dot { flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--lime); }
+.toast strong { font-weight: 650; white-space: nowrap; }
+.toast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a8bab2; }
+.toast[data-kind="warn"] { border-color: rgba(255, 131, 120, 0.3); }
+.toast[data-kind="warn"] .toast-dot { background: var(--red); }
+.toast[data-kind="info"] .toast-dot { background: var(--cyan); }
+.toast.is-leaving { animation: toastOut 0.2s ease both; }
+
+/* ---------- motion ---------- */
+@keyframes caretBlink { 0%, 45% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes softPulse { 0%, 100% { opacity: 0.45; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.15); } }
+@keyframes logIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes toastIn { from { opacity: 0; transform: translateY(10px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes toastOut { to { opacity: 0; transform: translateY(6px) scale(0.98); } }
+@keyframes drawerIn { from { transform: translateX(26px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1380px) {
+  .brand-tag { display: none; }
+  .pad-pill-copy small { max-width: 145px; }
+}
+@media (max-width: 1220px) {
+  .tool-btn { padding: 0 8px; }
+  .top-buttons { gap: 1px; }
+}
+@media (max-width: 1140px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "center center"
+      "left right";
+  }
+  .field-svg { width: min(100%, 360px); }
+  .principles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 1020px) {
+  .tool-label { display: none; }
+  .tool-btn { padding: 0 9px; }
+}
+@media (max-width: 840px) {
+  .topbar-inner { height: auto; min-height: 64px; flex-wrap: wrap; gap: 10px; padding: 10px 16px; }
+  .top-actions { flex: 1 1 100%; justify-content: space-between; gap: 8px; }
+  .pad-pill { flex: 1 1 180px; max-width: none; }
+  .tool-label { display: inline; }
+  .layout { padding: 12px 16px 0; gap: 12px; }
+  .principles { padding: 0 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "center"
+      "left"
+      "right";
+  }
+  .panel { padding: 17px 15px 15px; border-radius: 19px; }
+  .panel-head { flex-wrap: wrap; }
+  .head-chips { justify-content: flex-start; }
+  .brand-sub { white-space: normal; }
+  .principles { grid-template-columns: minmax(0, 1fr); margin-bottom: 18px; }
+  .axis-map-grid { grid-template-columns: 1fr; }
+  .drawer-head { padding: 18px 17px 14px; }
+  .drawer-body { padding: 3px 17px 18px; }
+  .drawer-foot { padding: 10px 17px 12px; }
+  .toast-host { bottom: 16px; }
+}
+@media (max-width: 480px) {
+  .brand-name { font-size: 19px; }
+  .brand-mark { width: 38px; height: 38px; flex-basis: 38px; border-radius: 12px; }
+  .top-buttons { width: 100%; justify-content: space-between; }
+  .tool-btn { flex: 1; justify-content: center; padding: 0 6px; }
+  .tool-label { display: inline; }
+  .top-actions { gap: 7px; }
+  .sub-meta { white-space: normal; text-align: right; }
+  .principle { padding: 10px 11px; }
+  .output-card { padding: 13px 14px 11px; }
+  .candidate-card, .board-card, .log-card { padding: 12px 12px; }
+  .t9-board { gap: 6px; }
+  .t9-cell { min-height: 70px; padding: 8px 6px 10px; border-radius: 12px; }
+  .t9-cell .cell-ext { top: 5px; right: 5px; }
+  .readout-row { grid-template-columns: 1.15fr 0.72fr 0.9fr; }
+  .readout { padding: 7px 8px; }
+  .readout strong { font-size: 11.5px; }
+  .state-card { min-height: 0; }
+  .flow-strip { gap: 5px 4px; }
+}
+@media (max-width: 380px) {
+  .tool-label { display: none; }
+  .brand-tag { display: none; }
+  .key-badge { flex-basis: 54px; height: 54px; }
+  .key-badge-big { font-size: 23px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+/* FoxPanel 主窗口中保持左右轮盘与编辑区同时可见。 */
+.vrstick-view:focus { outline: none; }
+@container (min-width: 810px) and (max-width: 1220px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 1.24fr) minmax(0, 1fr);
+    grid-template-areas: "left center right";
+    padding: 10px 12px 0;
+    gap: 10px;
+    align-items: start;
+  }
+  .panel { padding: 12px; }
+  .panel h2 { font-size: 16px; }
+  .panel-head { flex-wrap: wrap; gap: 6px; }
+  .composer .panel-head { flex-direction: column; }
+  .head-chips { justify-content: flex-start; }
+  .readout { padding: 6px 4px; }
+  .readout strong { font-size: 10px; }
+  .readout-row { gap: 4px; }
+  .output-card, .board-card, .log-card, .candidate-card { padding: 10px; }
+  .output-text { min-height: 42px; font-size: 24px; }
+  .t9-cell { min-height: 46px; }
+  .tool-label { display: none; }
+  .topbar-inner { height: 60px; padding: 0 14px; }
+}
+</style>
+</head>
+<body>
+<div class="ambient" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none">
+          <circle cx="16" cy="16" r="12.5" stroke="rgba(199,243,107,.3)" stroke-width="1.2"/>
+          <circle cx="16" cy="16" r="6.5" stroke="#c7f36b" stroke-width="1.4"/>
+          <path d="M16 16L25 7" stroke="#c7f36b" stroke-width="1.6" stroke-linecap="round"/>
+          <circle cx="25" cy="7" r="3.2" fill="#e5ffb3" stroke="#0c1411" stroke-width="1.8"/>
+          <circle cx="16" cy="16" r="2" fill="#c7f36b"/>
+        </svg>
+      </div>
+      <div class="brand-copy">
+        <div class="brand-line">
+          <span class="brand-name">VRStick</span>
+          <span class="brand-ime">IME</span>
+          <span class="brand-tag">EXTERNAL DEMO</span>
+        </div>
+        <p class="brand-sub">空间轨迹输入 · 双摇杆九宫格</p>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button id="padPill" class="pad-pill" type="button" aria-haspopup="dialog" title="打开手柄连接与调校">
+        <span class="pad-status-dot" aria-hidden="true"></span>
+        <svg class="ico pad-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M7.5 8.5h9a4.5 4.5 0 0 1 4.4 3.6l.8 4.2a2.4 2.4 0 0 1-4.3 1.9l-1.1-1.2H7.7l-1.1 1.2a2.4 2.4 0 0 1-4.3-1.9l.8-4.2a4.5 4.5 0 0 1 4.4-3.6Z"/>
+          <path d="M7 11v4M5 13h4"/>
+          <circle cx="16" cy="12" r=".9" fill="currentColor" stroke="none"/>
+          <circle cx="18.2" cy="14.2" r=".9" fill="currentColor" stroke="none"/>
+        </svg>
+        <span class="pad-pill-copy">
+          <strong id="padPillTitle">手柄未连接</strong>
+          <small id="padPillSub">按任意键唤醒 · 点击连接</small>
+        </span>
+        <svg class="pad-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+
+      <div class="top-buttons">
+        <button id="soundBtn" class="tool-btn is-pending" type="button" aria-pressed="true" title="提示音开关：首次与页面交互后生效">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 9.5h3.2L11.5 6v12L7.2 14.5H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a7.7 7.7 0 0 1 0 11"/>
+          </svg>
+          <span class="tool-label" id="soundLabel">提示音 待启用</span>
+        </button>
+        <button id="fullscreenBtn" class="tool-btn" type="button" aria-pressed="false" title="全屏演示">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 4H4v4M16 4h4v4M20 16v4h-4M4 16v4h4"/>
+          </svg>
+          <span class="tool-label" id="fullscreenLabel">全屏</span>
+        </button>
+        <button id="settingsBtn" class="tool-btn" type="button" title="手柄连接与调校">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 7h8.5M17.5 7H20M4 17h2.5M11.5 17H20"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>
+          </svg>
+          <span class="tool-label">手柄与调校</span>
+        </button>
+        <button id="resetBtn" class="tool-btn danger-hover" type="button" title="清空文本与输入状态">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4.5 8.5A8 8 0 1 1 4 14"/><path d="M4.5 4.5v4h4"/>
+          </svg>
+          <span class="tool-label">重置</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- ============ LEFT STICK ============ -->
+  <section class="panel side-panel panel-left" aria-labelledby="leftTitle">
+    <header class="panel-head">
+      <div>
+        <div class="eyebrow"><span>LEFT STICK</span><i>/</i>01</div>
+        <h2 id="leftTitle">九宫格空间选择</h2>
+      </div>
+      <span id="leftPhase" class="phase-chip" data-phase="idle">待机</span>
+    </header>
+
+    <div class="wheel-mode-bar" id="wheelModeBar" data-wheel="t9">
+      <span class="wheel-mode-dot" aria-hidden="true"></span>
+      <span class="wheel-mode-caption">当前轮盘</span>
+      <strong id="wheelModeName">T9 主轮盘</strong>
+      <span class="wheel-mode-hint" id="wheelModeHint">1 号位短推 → 符号轮盘 · 长按 → 数字轮盘</span>
+    </div>
+
+    <div class="field-wrap">
+      <svg id="leftField" class="field-svg" viewBox="0 0 360 360" role="img" aria-label="左摇杆空间选择区：正上或正下轻推选中 5，继续推到底选中 2 或 8；左、右、斜向离开死区即选中对应外键；回中确认。可直接用鼠标或触摸拖动模拟。"></svg>
+    </div>
+
+    <div class="readout-row" aria-label="左摇杆实时读数">
+      <div class="readout"><span>向量 x, y</span><strong id="leftVector">+0.00, +0.00</strong></div>
+      <div class="readout"><span>推幅</span><strong id="leftMag">0.00</strong></div>
+      <div class="readout"><span>输入源</span><strong id="leftSource">—</strong></div>
+    </div>
+
+    <div class="state-card" id="leftStateCard">
+      <div class="state-row">
+        <div class="key-badge" aria-hidden="true">
+          <span class="key-badge-big" id="leftKeyBig">—</span>
+          <span class="key-badge-sub" id="leftKeySub">未选键</span>
+        </div>
+        <div class="state-copy">
+          <span class="state-kicker" id="leftKicker">IDLE · 待机</span>
+          <strong class="state-title" id="leftStateTitle">推动左摇杆开始选择</strong>
+          <span class="state-sub" id="leftStateSub">正上 / 正下轻推选 5，推到底选 2 / 8；左右与斜向按方向选键；回中确认。</span>
+        </div>
+      </div>
+      <div class="dwell-meter" id="leftDwellMeter">
+        <div class="dwell-head"><span id="leftDwellLabel">仅 1 号位支持长按</span><span class="mono" id="leftDwellValue">—</span></div>
+        <div class="dwell-track"><i id="leftDwellFill"></i></div>
+      </div>
+    </div>
+
+    <p class="control-hint">
+      <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 模拟左摇杆
+      <span class="dot-sep">·</span> 按住 <kbd>Shift</kbd> 为轻推（仅上/下区分 5）
+      <span class="dot-sep">·</span> 也可直接拖拽圆盘
+    </p>
+  </section>
+
+  <!-- ============ COMPOSER ============ -->
+  <section class="panel composer" aria-labelledby="composerTitle">
+    <header class="panel-head">
+      <div>
+        <div class="eyebrow"><span>COMPOSER</span><i>/</i>02</div>
+        <h2 id="composerTitle">输入台</h2>
+      </div>
+      <div class="head-chips">
+        <span class="chip chip-lime" id="headModeChip">T9 主轮盘</span>
+        <span class="chip" id="dwellChip">1 号位长按 2.5s</span>
+        <span class="chip" id="abackChip">A 键 = 退格</span>
+        <span class="chip chip-warn is-hidden" id="swapChip">左右摇杆互换</span>
+      </div>
+    </header>
+
+    <div class="output-card">
+      <div class="output-top">
+        <span class="card-label">上屏文本</span>
+        <span class="char-count" id="charCount">0 字</span>
+        <button id="transfer" type="button" disabled>复制文本</button>
+      </div>
+      <div id="outputText" class="output-text" aria-live="polite"></div>
+      <div class="compose-line">
+        <span class="compose-label">编码</span>
+        <span id="composeCode" class="compose-code is-empty">—</span>
+        <span id="composePreview" class="compose-preview">轻推左摇杆，开始输入</span>
+      </div>
+    </div>
+
+    <div class="candidate-card">
+      <div class="subhead"><h3>候选词</h3><span class="sub-meta" id="candidateMeta">等待编码</span></div>
+      <div id="candidateRail" class="candidate-rail" aria-label="候选词列表"></div>
+    </div>
+
+    <div class="board-card">
+      <div class="subhead"><h3>九宫格按键</h3><span class="sub-meta" id="boardMeta">2–9 仅普通操作 · 1 号位长按 2.5 秒 → 数字轮盘</span></div>
+      <div id="t9Board" class="t9-board" aria-label="T9 九宫格按键：2–9 仅普通输入，1 号位支持短推与长按"></div>
+      <div class="board-foot">
+        <span class="examples-label">示例编码</span>
+        <span class="examples">
+          <span><code>64</code> 你 / 你们</span>
+          <span><code>64426</code> 你好</span>
+          <span><code>746854</code> 手机</span>
+          <span><code>8843664</code> 推动</span>
+        </span>
+      </div>
+    </div>
+
+    <div class="log-card">
+      <div class="subhead"><h3>事件轨迹</h3><span class="sub-meta">最新在上</span></div>
+      <ol id="eventLog" class="event-log" aria-live="off"></ol>
+    </div>
+  </section>
+
+  <!-- ============ RIGHT STICK ============ -->
+  <section class="panel side-panel panel-right" aria-labelledby="rightTitle">
+    <header class="panel-head">
+      <div>
+        <div class="eyebrow"><span>RIGHT STICK</span><i>/</i>03</div>
+        <h2 id="rightTitle">候选词选择</h2>
+      </div>
+      <span id="rightPhase" class="phase-chip" data-phase="none">无候选</span>
+    </header>
+
+    <div class="field-wrap">
+      <svg id="rightField" class="field-svg" viewBox="0 0 360 360" role="img" aria-label="右摇杆候选选择区：候选词按扇区排布，离开中心选中，扇区移动改选，回中上屏。可直接用鼠标或触摸拖动模拟。"></svg>
+    </div>
+
+    <div class="readout-row" aria-label="右摇杆实时读数">
+      <div class="readout"><span>向量 x, y</span><strong id="rightVector">+0.00, +0.00</strong></div>
+      <div class="readout"><span>推幅</span><strong id="rightMag">0.00</strong></div>
+      <div class="readout"><span>输入源</span><strong id="rightSource">—</strong></div>
+    </div>
+
+    <div class="state-card" id="rightStateCard">
+      <div class="state-row">
+        <div class="key-badge" aria-hidden="true">
+          <span class="key-badge-big" id="rightKeyBig">—</span>
+          <span class="key-badge-sub" id="rightKeySub">未选</span>
+        </div>
+        <div class="state-copy">
+          <span class="state-kicker" id="rightKicker">EMPTY · 无候选</span>
+          <strong class="state-title" id="rightStateTitle">等待左侧编码</strong>
+          <span class="state-sub" id="rightStateSub">左摇杆回中写入编码后，候选词会按扇区排布在圆盘上。</span>
+        </div>
+      </div>
+      <div class="flow-strip" aria-label="右摇杆操作步骤">
+        <span><i>1</i>离开中心 选中</span><b>→</b>
+        <span><i>2</i>扇区移动 改选</span><b>→</b>
+        <span><i>3</i>回到中心 上屏</span>
+      </div>
+    </div>
+
+    <p class="control-hint">
+      <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 模拟右摇杆
+      <span class="dot-sep">·</span> 选中后回中即上屏
+      <span class="dot-sep">·</span> 圆盘可拖拽
+    </p>
+  </section>
+</main>
+
+<section class="principles" aria-label="核心操作语义">
+  <article class="principle"><span class="p-index">01</span><div><strong>方向 + 幅度</strong><span>决定当前选中的键</span></div></article>
+  <article class="principle"><span class="p-index">02</span><div><strong>连续移动</strong><span>改变当前选中项</span></div></article>
+  <article class="principle"><span class="p-index">03</span><div><strong>回到中心</strong><span>只执行最后选中的功能</span></div></article>
+  <article class="principle"><span class="p-index">04</span><div><strong>长按 1 号位</strong><span>就绪后回中进入数字轮盘</span></div></article>
+  <article class="principle"><span class="p-index">05</span><div><strong>离开按键</strong><span>取消长按并重新计时</span></div></article>
+</section>
+
+<!-- ============ SETTINGS DRAWER ============ -->
+<dialog id="settingsDialog" class="settings-dialog" aria-labelledby="dialogTitle">
+  <div class="drawer-shell">
+    <header class="drawer-head">
+      <div>
+        <div class="eyebrow"><span>CONTROL ROOM</span><i>/</i>SETUP</div>
+        <h2 id="dialogTitle">手柄连接与调校</h2>
+      </div>
+      <button id="closeDialogBtn" class="icon-round" type="button" aria-label="关闭设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+
+    <div class="drawer-body">
+      <section class="drawer-section">
+        <div class="section-head"><span class="section-no">01</span><h3>手柄连接</h3></div>
+        <p id="supportNote" class="note"></p>
+        <div id="deviceList" class="device-list"></div>
+        <button id="rescanBtn" class="ghost-btn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg>
+          重新扫描
+        </button>
+        <ol class="steps">
+          <li><b>连接</b><span>USB 插入，或先在系统蓝牙设置中配对手柄。</span></li>
+          <li><b>唤醒</b><span>回到本页，按一下手柄任意按键或摇杆，浏览器才会暴露 Gamepad。</span></li>
+          <li><b>验证</b><span>下方“轴实时监视”出现跳动数值，顶部状态变为“手柄已连接”。</span></li>
+        </ol>
+      </section>
+
+      <section class="drawer-section">
+        <div class="section-head"><span class="section-no">02</span><h3>摇杆轴映射</h3></div>
+        <p class="note">默认按标准布局：左摇杆 X0 / Y1，右摇杆 X2 / Y3。若方向不对或无反应，在这里手动指定。</p>
+        <div class="axis-map-grid">
+          <label><span>左摇杆 X</span><select id="axisLx" class="mini-select" data-axis="lx"></select></label>
+          <label><span>左摇杆 Y</span><select id="axisLy" class="mini-select" data-axis="ly"></select></label>
+          <label><span>右摇杆 X</span><select id="axisRx" class="mini-select" data-axis="rx"></select></label>
+          <label><span>右摇杆 Y</span><select id="axisRy" class="mini-select" data-axis="ry"></select></label>
+        </div>
+        <button id="autoAxisBtn" class="ghost-btn" type="button">恢复标准映射 0 / 1 / 2 / 3</button>
+
+        <div class="option-row">
+          <div class="slider-head"><span class="setting-label" id="swapSettingLabel">左右摇杆操作互换</span></div>
+          <div class="segmented" id="swapControl" role="radiogroup" aria-labelledby="swapSettingLabel">
+            <button type="button" class="seg-btn is-active" role="radio" aria-checked="true" data-swap="0">标准：左轮盘 / 右候选</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-swap="1">互换：左候选 / 右轮盘</button>
+          </div>
+          <p>对手柄生效：标准时物理左摇杆做轮盘、右摇杆选候选；互换后反过来。鼠标 / 键盘模拟仍对应界面左右面板；切换时当前推住的摇杆手势会取消，回中后重新推即可。</p>
+        </div>
+
+        <div class="option-row">
+          <div class="slider-head"><span class="setting-label" id="aBackspaceLabel">手柄 A 键退格</span></div>
+          <div class="segmented" id="aBackspaceControl" role="radiogroup" aria-labelledby="aBackspaceLabel">
+            <button type="button" class="seg-btn is-active" role="radio" aria-checked="true" data-aback="1">开启</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-aback="0">关闭</button>
+          </div>
+          <p>按一下手柄 A / 主按钮（标准布局按钮 0）：有未上屏编码时删最后一位编码，否则删上屏文本最后一个字符。按住只算一次；与左右互换无关，始终按物理手柄的 A 键生效。无手柄时可用键盘 Backspace 模拟。</p>
+        </div>
+
+        <p class="note" style="margin-top:12px;margin-bottom:0">若左摇杆怎么推都只停在 5：先看“轴实时监视”里推动左摇杆时哪两根轴在动，把对应的轴填到“左摇杆 X / Y”；若推幅读数最高也上不了 0.5，请在“阈值与回滞”里把外环阈值降到 0.32～0.40。</p>
+      </section>
+
+      <section class="drawer-section">
+        <div class="section-head"><span class="section-no">03</span><h3>阈值与回滞</h3><button id="resetCfgBtn" class="text-btn" type="button">恢复默认</button></div>
+        <div class="slider-row">
+          <div class="slider-head"><label for="deadzoneRange">中位死区</label><output id="deadzoneVal" for="deadzoneRange">0.14</output></div>
+          <input id="deadzoneRange" type="range" min="0.06" max="0.28" step="0.01" value="0.14">
+          <p>推幅低于该值视为回中；超过“死区 + 0.01”才开始选择。</p>
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><label for="outerRange">外环阈值</label><output id="outerVal" for="outerRange">0.46</output></div>
+          <input id="outerRange" type="range" min="0.32" max="0.85" step="0.01" value="0.46">
+          <p>只在正上 / 正下方向按推幅区分：低于此值（轻推）选中中心键（5 或“返回”）；达到“外环阈值 + 回滞”后选中上 / 下外环键。左右与斜向一离开死区就直接选中对应外键。</p>
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><label for="hysteresisRange">回滞宽度</label><output id="hysteresisVal" for="hysteresisRange">0.04</output></div>
+          <input id="hysteresisRange" type="range" min="0.00" max="0.10" step="0.01" value="0.04">
+          <p>径向边界两侧各留一段缓冲，减少手腕抖动造成的反复改选；角度回滞固定 4°。</p>
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><label for="centerSpeedRange">回中防误触阈值</label><output id="centerSpeedVal" for="centerSpeedRange">1.5</output></div>
+          <input id="centerSpeedRange" type="range" min="0.6" max="4.0" step="0.1" value="1.5">
+          <p>从正上 / 正下外环键回中时，进入内圈（5 / 返回 区）的向内速度达到此值（推幅/秒）即视为“快速回中”：不选中 5 / 返回，直接执行外键。数值越低，越多回中被当作快速回中，越不容易误触 5；数值越高，慢速回中越容易选中 5。无论数值多少，在 5 / 返回 区停住约 0.18 秒都会选中中心动作。</p>
+        </div>
+        <div class="dwell-setting">
+          <div class="slider-head"><span class="setting-label" id="dwellSettingLabel">1 号位长按阈值</span><span class="dwell-current" id="dwellVal">2.5 秒</span></div>
+          <div class="segmented" id="dwellControl" role="radiogroup" aria-labelledby="dwellSettingLabel">
+            <button type="button" class="seg-btn is-active" role="radio" aria-checked="true" data-dwell="2500">2.5 秒</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-dwell="3000">3.0 秒</button>
+          </div>
+          <p>只有 1 号位有长按功能：短推回中 → 符号轮盘；按住达到此时长后再回中 → 数字轮盘。2–9 号键以及数字 / 符号子轮盘都没有长按功能。</p>
+        </div>
+      </section>
+
+      <section class="drawer-section">
+        <div class="section-head"><span class="section-no">04</span><h3>轴实时监视</h3><button id="copyAxesBtn" class="text-btn" type="button">复制轴数据</button></div>
+        <div id="axisMonitor" class="axis-monitor"></div>
+      </section>
+
+      <section class="drawer-section">
+        <div class="section-head"><span class="section-no">05</span><h3>输入速查</h3></div>
+        <dl class="cheatsheet">
+          <div><dt>左摇杆</dt><dd>正上 / 正下轻推 → 5；推到底 → 2 / 8；左、右与斜向离开死区即选外键；回中执行。只有 1 号位有长按：短推 → 符号轮盘，长按阈值后回中 → 数字轮盘；2–9 没有长按。</dd></div>
+          <div><dt>回中防误触</dt><dd>从 2 / 8（或子轮盘的 0 / 5、，/、）快速回中时，只把经过的 5 / 返回 当作路过，不选中；慢速进入 5 / 返回 区，或快速回中途中在 5 / 返回 区停住约 0.18 秒，才会选中它。</dd></div>
+          <div><dt>子轮盘</dt><dd>符号盘：方向选符号，回中上屏并回 T9；数字盘：方向选 0–9，回中后留在数字盘。两个子轮盘都是轻推上 / 下选中“返回”，再回中回 T9。</dd></div>
+          <div><dt>右摇杆</dt><dd>候选词沿圆盘扇区排布；离开中心选中，扇区移动改选，回中上屏。符号 / 数字子轮盘期间右摇杆暂停；开启左右互换时由物理左摇杆选候选。</dd></div>
+          <div><dt>A 键退格</dt><dd>按一下手柄 A / 主按钮：有未上屏编码时删最后一位编码，否则删上屏文本最后一个字符。按住只算一次，可在“摇杆轴映射”中关闭；无手柄时用键盘 Backspace 模拟。</dd></div>
+          <div><dt>左右互换</dt><dd>“摇杆轴映射”里可切换：标准 = 左摇杆做轮盘、右摇杆选候选；互换 = 左摇杆选候选、右摇杆做轮盘。鼠标 / 键盘模拟仍对应界面左右面板。</dd></div>
+          <div><dt>键盘</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 控制左摇杆，按住 <kbd>Shift</kbd> 为轻推（仅正上 / 正下用于区分 5）；方向键控制右摇杆。</dd></div>
+          <div><dt>鼠标 / 触摸</dt><dd>在任意圆盘上按住拖动，松开即视为回中；可直接验证长按 1 号位、回中防误触和两个子轮盘。</dd></div>
+          <div><dt>仲裁</dt><dd>任一方确认导致候选或轮盘上下文变化时，另一方未完成的动作取消，并须回中后重新开始。</dd></div>
+        </dl>
+      </section>
+    </div>
+
+    <footer class="drawer-foot">Gamepad API · 1 号位长按 2.5 / 3.0s · A 键退格 · 支持左右摇杆互换</footer>
+  </div>
+</dialog>
+
+<div id="toastHost" class="toast-host" role="status" aria-live="polite"></div>
+
+<script>
+function mountVRStick(window, host, scope) {
+  'use strict';
+  const { document, navigator, performance, Element } = window;
+  scope ??= document;
+  const requestAnimationFrame = window.requestAnimationFrame.bind(window);
+  const body = host ? scope.querySelector('.vrstick-view') : document.body;
+  const events = host ? scope : window;
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
+  let frame;
+  const timers = new Set();
+  function setTimeout(callback, ms) {
+    if (signal.aborted) return;
+    const timer = window.setTimeout(() => { timers.delete(timer); callback(); }, ms);
+    timers.add(timer);
+  }
+  const transfer = scope.getElementById('transfer');
+  if (host) transfer.textContent = '写入 FoxPanel';
+
+  /* ============================================================
+     1. Constants, demo data and wheel definitions
+     ============================================================ */
+  const MAX_DRAFT = 24;
+  const ANGLE_HYST = 4;                  // 固定：角度回滞（度）
+  const ENTER_EPS = 0.01;                // 启动阈值 = 死区 + ENTER_EPS
+  const RELEASE_EPS = 0.02;              // 回中阈值 = 死区 - RELEASE_EPS
+  const FIELD = { cx: 180, cy: 180, R: 164 };
+  const MAX_CANDIDATES = 8;
+  const DWELL_OPTIONS = [2500, 3000];
+  const CFG_DEFAULTS = Object.freeze({
+    deadzone: 0.14, outer: 0.46, hysteresis: 0.04, dwellMs: 2500, centerReturnSpeed: 1.5,
+  });
+  const cfg = { ...CFG_DEFAULTS };
+
+  // 回中防误触：从“上/下外环键”回中时，如果进入内圈的速度很快，只把 5 / 返回 当作经过，
+  // 保持外键并在真正回到中心时执行外键；只有慢速进入，或者在 5 / 返回 区停住一小会儿，
+  // 才切换并执行中心动作（5 / 返回）。速度阈值 cfg.centerReturnSpeed 的单位：推幅/秒。
+  const CENTER_SETTLE_SPEED = 0.25;
+  const CENTER_LINGER_MS = 180;
+
+  // 只有 1 号位有长按功能（进入数字轮盘）。2–9 只有普通功能。
+  const KEY_DEFS = {
+    1: { letters: '符号 / 数字', short: '模式', ext: '长按', extLabel: '进入数字轮盘', kind: 'mode' },
+    2: { letters: 'ABC' },
+    3: { letters: 'DEF' },
+    4: { letters: 'GHI' },
+    5: { letters: 'JKL' },
+    6: { letters: 'MNO' },
+    7: { letters: 'PQRS' },
+    8: { letters: 'TUV' },
+    9: { letters: 'WXYZ' },
+  };
+  const SOURCE_LABELS = { gamepad: '手柄', pointer: '鼠标 / 触摸', keyboard: '键盘', none: '—' };
+
+  // 三个轮盘共用同一套空间规则：外环键按方向排列；只有正上、正下两个扇区
+  // 用推幅区分“中心动作”和“外环键”（T9 的中心是 5，子轮盘的中心是“返回”）。
+  const SYMBOL_LABELS = ['，', '。', '？', '！', '、', '：', '；', '…'];
+  const WHEELS = {
+    t9: {
+      id: 't9',
+      title: '九宫格空间选择',
+      name: 'T9 主轮盘',
+      hint: '1 号位短推 → 符号轮盘 · 长按 → 数字轮盘',
+      outer: [
+        { key: 2, label: '2', sub: 'ABC' },
+        { key: 3, label: '3', sub: 'DEF' },
+        { key: 6, label: '6', sub: 'MNO' },
+        { key: 9, label: '9', sub: 'WXYZ' },
+        { key: 8, label: '8', sub: 'TUV' },
+        { key: 7, label: '7', sub: 'PQRS' },
+        { key: 4, label: '4', sub: 'GHI' },
+        { key: 1, label: '1', sub: '模式' },
+      ],
+      centerKey: 5,
+      centerLabel: '5',
+      centerSub: 'JKL',
+    },
+    symbol: {
+      id: 'symbol',
+      title: '符号轮盘',
+      name: '符号轮盘',
+      hint: '方向选符号，回中上屏并回 T9；轻推 ↑/↓ 选中「返回」，回中回 T9',
+      outer: SYMBOL_LABELS.map((label, index) => ({ key: index, label, sub: '' })),
+      centerKey: 'back',
+      centerLabel: '返回',
+      centerSub: '轻推 ↑↓',
+    },
+    digit: {
+      id: 'digit',
+      title: '数字轮盘',
+      name: '数字轮盘',
+      hint: '方向选 0–9，回中写入并留在本盘；轻推 ↑/↓ 选中「返回」，回中回 T9',
+      outer: Array.from({ length: 10 }, (_, digit) => ({ key: digit, label: String(digit), sub: '' })),
+      centerKey: 'back',
+      centerLabel: '返回',
+      centerSub: '轻推 ↑↓',
+    },
+  };
+
+  const T9_GROUPS = { 2: 'ABC', 3: 'DEF', 4: 'GHI', 5: 'JKL', 6: 'MNO', 7: 'PQRS', 8: 'TUV', 9: 'WXYZ' };
+  const LETTER_DIGIT = (() => {
+    const map = {};
+    for (const [digit, letters] of Object.entries(T9_GROUPS)) {
+      for (const ch of letters.toLowerCase()) map[ch] = digit;
+    }
+    return map;
+  })();
+
+  function toT9(pinyin) {
+    let out = '';
+    for (const ch of String(pinyin).toLowerCase()) {
+      if (LETTER_DIGIT[ch]) out += LETTER_DIGIT[ch];
+    }
+    return out;
+  }
+
+  // 顺序即同码优先级。p = 字母串（用于算 T9 编码），t = 带声调展示。
+  const RAW_LEXICON = [
+    ['你', 'ni', 'nǐ'], ['好', 'hao', 'hǎo'], ['我', 'wo', 'wǒ'], ['是', 'shi', 'shì'], ['的', 'de', 'de'],
+    ['了', 'le', 'le'], ['在', 'zai', 'zài'], ['有', 'you', 'yǒu'], ['和', 'he', 'hé'], ['就', 'jiu', 'jiù'],
+    ['不', 'bu', 'bù'], ['人', 'ren', 'rén'], ['都', 'dou', 'dōu'], ['一', 'yi', 'yī'], ['中', 'zhong', 'zhōng'],
+    ['国', 'guo', 'guó'], ['爱', 'ai', 'ài'], ['手', 'shou', 'shǒu'], ['机', 'ji', 'jī'], ['空', 'kong', 'kōng'],
+    ['间', 'jian', 'jiān'], ['时', 'shi', 'shí'], ['候', 'hou', 'hòu'], ['推', 'tui', 'tuī'], ['动', 'dong', 'dòng'],
+    ['方', 'fang', 'fāng'], ['向', 'xiang', 'xiàng'], ['九', 'jiu', 'jiǔ'], ['宫', 'gong', 'gōng'], ['格', 'ge', 'gé'],
+    ['回', 'hui', 'huí'], ['确', 'que', 'què'], ['认', 'ren', 'rèn'], ['选', 'xuan', 'xuǎn'], ['词', 'ci', 'cí'],
+    ['连', 'lian', 'lián'], ['续', 'xu', 'xù'], ['轨', 'gui', 'guǐ'], ['迹', 'ji', 'jì'], ['世', 'shi', 'shì'],
+    ['界', 'jie', 'jiè'], ['输', 'shu', 'shū'], ['入', 'ru', 'rù'], ['测', 'ce', 'cè'], ['试', 'shi', 'shì'],
+    ['气', 'qi', 'qì'], ['去', 'qu', 'qù'], ['来', 'lai', 'lái'], ['看', 'kan', 'kàn'], ['听', 'ting', 'tīng'],
+    ['说', 'shuo', 'shuō'], ['想', 'xiang', 'xiǎng'], ['要', 'yao', 'yào'], ['可', 'ke', 'kě'], ['以', 'yi', 'yǐ'],
+    ['吗', 'ma', 'ma'], ['呢', 'ne', 'ne'], ['吧', 'ba', 'ba'], ['啊', 'a', 'a'], ['这', 'zhe', 'zhè'],
+    ['那', 'na', 'nà'], ['里', 'li', 'lǐ'], ['外', 'wai', 'wài'], ['上', 'shang', 'shàng'], ['下', 'xia', 'xià'],
+    ['左', 'zuo', 'zuǒ'], ['右', 'you', 'yòu'], ['摇', 'yao', 'yáo'], ['杆', 'gan', 'gǎn'], ['按', 'an', 'àn'],
+    ['键', 'jian', 'jiàn'], ['驻', 'zhu', 'zhù'], ['留', 'liu', 'liú'], ['扩', 'kuo', 'kuò'], ['展', 'zhan', 'zhǎn'],
+    ['功', 'gong', 'gōng'], ['能', 'neng', 'néng'], ['普', 'pu', 'pǔ'], ['通', 'tong', 'tōng'], ['心', 'xin', 'xīn'],
+    ['泥', 'ni', 'ní'], ['拟', 'ni', 'nǐ'], ['妮', 'ni', 'nī'], ['尼', 'ni', 'ní'],
+
+    ['你好', 'nihao', 'nǐ hǎo'], ['您好', 'ninhao', 'nín hǎo'], ['你们', 'nimen', 'nǐ men'],
+    ['我们', 'women', 'wǒ men'], ['他们', 'tamen', 'tā men'], ['中国', 'zhongguo', 'zhōng guó'],
+    ['手机', 'shouji', 'shǒu jī'], ['空间', 'kongjian', 'kōng jiān'], ['时间', 'shijian', 'shí jiān'],
+    ['时候', 'shihou', 'shí hòu'], ['方向', 'fangxiang', 'fāng xiàng'], ['推动', 'tuidong', 'tuī dòng'],
+    ['九宫格', 'jiugongge', 'jiǔ gōng gé'], ['确认', 'queren', 'què rèn'], ['选择', 'xuanze', 'xuǎn zé'],
+    ['候选', 'houxuan', 'hòu xuǎn'], ['候选词', 'houxuanci', 'hòu xuǎn cí'], ['连续', 'lianxu', 'lián xù'],
+    ['轨迹', 'guiji', 'guǐ jì'], ['输入', 'shuru', 'shū rù'], ['测试', 'ceshi', 'cè shì'],
+    ['世界', 'shijie', 'shì jiè'], ['空气', 'kongqi', 'kōng qì'], ['手柄', 'shoubing', 'shǒu bǐng'],
+    ['游戏', 'youxi', 'yóu xì'], ['摇杆', 'yaogan', 'yáo gǎn'], ['按键', 'anjian', 'àn jiàn'],
+    ['驻留', 'zhuliu', 'zhù liú'], ['扩展', 'kuozhan', 'kuò zhǎn'], ['功能', 'gongneng', 'gōng néng'],
+    ['普通', 'putong', 'pǔ tōng'], ['核心', 'hexin', 'hé xīn'], ['交互', 'jiaohu', 'jiāo hù'],
+    ['设计', 'sheji', 'shè jì'], ['方案', 'fangan', 'fāng àn'], ['好的', 'haode', 'hǎo de'],
+    ['可以', 'keyi', 'kě yǐ'], ['谢谢', 'xiexie', 'xiè xie'], ['再见', 'zaijian', 'zài jiàn'],
+    ['朋友', 'pengyou', 'péng you'], ['喜欢', 'xihuan', 'xǐ huan'], ['今天', 'jintian', 'jīn tiān'],
+    ['明天', 'mingtian', 'míng tiān'], ['中心', 'zhongxin', 'zhōng xīn'], ['选中', 'xuanzhong', 'xuǎn zhòng'],
+    ['执行', 'zhixing', 'zhí xíng'], ['停留', 'tingliu', 'tíng liú'], ['操作', 'caozuo', 'cāo zuò'],
+    ['语义', 'yuyi', 'yǔ yì'], ['双手', 'shuangshou', 'shuāng shǒu'], ['分工', 'fengong', 'fēn gōng'],
+    ['左摇杆', 'zuoyaogan', 'zuǒ yáo gǎn'], ['右摇杆', 'youyaogan', 'yòu yáo gǎn'], ['文字', 'wenzi', 'wén zì'],
+  ];
+  const LEXICON = RAW_LEXICON.map(([word, pinyin, tone], index) => ({
+    w: word,
+    p: pinyin,
+    t: tone || pinyin,
+    code: toT9(pinyin),
+    rank: index,
+  }));
+
+  /* ============================================================
+     2. Small helpers
+     ============================================================ */
+  const $ = (sel, root = scope) => root.querySelector(sel);
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const mod = (value, base) => ((value % base) + base) % base;
+  const toDeg = (rad) => rad * 180 / Math.PI;
+  const toRad = (deg) => deg * Math.PI / 180;
+  const signed = (value) => `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)}`;
+  const pad2 = (value) => String(value).padStart(2, '0');
+  const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+  const polar = (radius, angleDeg) => {
+    const angle = toRad(angleDeg);
+    return [FIELD.cx + radius * Math.cos(angle), FIELD.cy - radius * Math.sin(angle)];
+  };
+  const xy = (value) => Number(value.toFixed(2));
+
+  function angDist(a, b) {
+    return Math.abs(mod(a - b + 180, 360) - 180);
+  }
+
+  function nearestCandidateIndex(angle, count) {
+    if (count <= 1) return 0;
+    const step = 360 / count;
+    return mod(Math.round(mod(90 - angle, 360) / step), count);
+  }
+
+  function currentWheel() {
+    return WHEELS[wheelMode];
+  }
+
+  function formatDwellSeconds() {
+    return (cfg.dwellMs / 1000).toFixed(1);
+  }
+
+  const t9KeyTag = (key) => (key === 1 ? '模式' : key === 5 ? '中心' : KEY_DEFS[key].letters);
+
+  function wheelItem(key, wheel = currentWheel()) {
+    return wheel.outer.find((item) => item.key === key) || null;
+  }
+
+  function describeTarget(key, wheel = currentWheel()) {
+    if (key === wheel.centerKey) return wheel.id === 't9' ? '中心 5' : '返回';
+    if (wheel.id === 't9') return `${key} · ${t9KeyTag(key)}`;
+    const item = wheelItem(key, wheel);
+    const label = item ? item.label : String(key);
+    return wheel.id === 'symbol' ? `符号「${label}」` : `数字 ${label}`;
+  }
+
+  function targetBadge(key, wheel = currentWheel()) {
+    if (key === wheel.centerKey) {
+      return wheel.id === 't9' ? { big: '5', sub: '中心' } : { big: '返', sub: '返回' };
+    }
+    if (wheel.id === 't9') return { big: String(key), sub: t9KeyTag(key) };
+    const item = wheelItem(key, wheel);
+    if (!item) return { big: '—', sub: '未选' };
+    return { big: item.label, sub: wheel.id === 'symbol' ? '符号' : '数字' };
+  }
+
+  function soundStepForKey(key) {
+    return typeof key === 'number' ? key + 1 : 5;
+  }
+
+  function findCandidates(digits) {
+    if (!digits) return [];
+    const exact = [];
+    const prefix = [];
+    for (const entry of LEXICON) {
+      if (!entry.code) continue;
+      if (entry.code === digits) exact.push(entry);
+      else if (entry.code.startsWith(digits)) prefix.push(entry);
+    }
+    return exact.concat(prefix).slice(0, MAX_CANDIDATES);
+  }
+
+  function annularSectorPath(r0, r1, startAngle, endAngle) {
+    const largeArc = Math.abs(endAngle - startAngle) > 180 ? 1 : 0;
+    const [x0, y0] = polar(r1, startAngle);
+    const [x1, y1] = polar(r1, endAngle);
+    let inner;
+    if (r0 > 0.01) {
+      const [x2, y2] = polar(r0, endAngle);
+      const [x3, y3] = polar(r0, startAngle);
+      inner = `L ${xy(x2)} ${xy(y2)} A ${xy(r0)} ${xy(r0)} 0 ${largeArc} 1 ${xy(x3)} ${xy(y3)} Z`;
+    } else {
+      inner = `L ${FIELD.cx} ${FIELD.cy} Z`;
+    }
+    // 数学坐标中角度逆时针增加；SVG 屏幕坐标 y 向下，因此外弧 sweep=0。
+    return `M ${xy(x0)} ${xy(y0)} A ${xy(r1)} ${xy(r1)} 0 ${largeArc} 0 ${xy(x1)} ${xy(y1)} ${inner}`;
+  }
+
+  function clampDisc(x, y) {
+    let nx = Number.isFinite(x) ? x : 0;
+    let ny = Number.isFinite(y) ? y : 0;
+    const mag = Math.hypot(nx, ny);
+    if (mag > 1) {
+      nx /= mag;
+      ny /= mag;
+    }
+    return [nx, ny];
+  }
+
+  /* ============================================================
+     3. DOM references
+     ============================================================ */
+  const dom = {
+    padPill: $('#padPill'), padPillTitle: $('#padPillTitle'), padPillSub: $('#padPillSub'),
+    soundBtn: $('#soundBtn'), soundLabel: $('#soundLabel'),
+    fullscreenBtn: $('#fullscreenBtn'), fullscreenLabel: $('#fullscreenLabel'),
+    settingsBtn: $('#settingsBtn'), resetBtn: $('#resetBtn'),
+    leftField: $('#leftField'), rightField: $('#rightField'),
+    leftTitle: $('#leftTitle'), wheelModeBar: $('#wheelModeBar'), wheelModeName: $('#wheelModeName'), wheelModeHint: $('#wheelModeHint'),
+    leftPhase: $('#leftPhase'), rightPhase: $('#rightPhase'),
+    leftStateCard: $('#leftStateCard'), rightStateCard: $('#rightStateCard'),
+    leftDwellMeter: $('#leftDwellMeter'), headModeChip: $('#headModeChip'), dwellChip: $('#dwellChip'), abackChip: $('#abackChip'), swapChip: $('#swapChip'), boardMeta: $('#boardMeta'),
+    leftKeyBig: $('#leftKeyBig'), leftKeySub: $('#leftKeySub'),
+    rightKeyBig: $('#rightKeyBig'), rightKeySub: $('#rightKeySub'),
+    leftKicker: $('#leftKicker'), rightKicker: $('#rightKicker'),
+    leftStateTitle: $('#leftStateTitle'), rightStateTitle: $('#rightStateTitle'),
+    leftStateSub: $('#leftStateSub'), rightStateSub: $('#rightStateSub'),
+    leftDwellLabel: $('#leftDwellLabel'), leftDwellValue: $('#leftDwellValue'), leftDwellFill: $('#leftDwellFill'),
+    leftVector: $('#leftVector'), leftMag: $('#leftMag'), leftSource: $('#leftSource'),
+    rightVector: $('#rightVector'), rightMag: $('#rightMag'), rightSource: $('#rightSource'),
+    outputText: $('#outputText'), charCount: $('#charCount'),
+    composeCode: $('#composeCode'), composePreview: $('#composePreview'),
+    candidateRail: $('#candidateRail'), candidateMeta: $('#candidateMeta'),
+    t9Board: $('#t9Board'), eventLog: $('#eventLog'),
+    settingsDialog: $('#settingsDialog'), closeDialogBtn: $('#closeDialogBtn'),
+    supportNote: $('#supportNote'), deviceList: $('#deviceList'), rescanBtn: $('#rescanBtn'),
+    axisLx: $('#axisLx'), axisLy: $('#axisLy'), axisRx: $('#axisRx'), axisRy: $('#axisRy'),
+    autoAxisBtn: $('#autoAxisBtn'),
+    deadzoneRange: $('#deadzoneRange'), deadzoneVal: $('#deadzoneVal'),
+    outerRange: $('#outerRange'), outerVal: $('#outerVal'),
+    hysteresisRange: $('#hysteresisRange'), hysteresisVal: $('#hysteresisVal'),
+    centerSpeedRange: $('#centerSpeedRange'), centerSpeedVal: $('#centerSpeedVal'),
+    resetCfgBtn: $('#resetCfgBtn'), dwellVal: $('#dwellVal'), dwellControl: $('#dwellControl'),
+    swapControl: $('#swapControl'), aBackspaceControl: $('#aBackspaceControl'),
+    axisMonitor: $('#axisMonitor'), copyAxesBtn: $('#copyAxesBtn'),
+    toastHost: $('#toastHost'),
+  };
+
+  /* ============================================================
+     4. Runtime state
+     ============================================================ */
+  const state = { output: '', draft: '', candidates: [] };
+  let wheelMode = 't9';
+  let swapSticks = false;        // 左右摇杆操作互换（仅影响物理手柄，鼠标/键盘仍对应界面左右面板）
+  let aBackspaceEnabled = true;  // 手柄 A / 主按钮退格
+  const lSt = {
+    active: false, key: null, dwellStart: 0, ready: false, lockout: false, trail: [],
+    prevMag: 0, prevTime: 0, passThrough: false, innerSince: 0, settleSince: 0, speedEma: 0,
+  };
+  const rSt = { active: false, idx: null, lockout: false, cancelReason: '', trail: [] };
+  let padAOwner = null;
+  let padAWasPressed = false;
+  const pointerState = {
+    left: { active: false, x: 0, y: 0, id: null },
+    right: { active: false, x: 0, y: 0, id: null },
+  };
+  const kb = {
+    left: { up: false, down: false, left: false, right: false },
+    right: { up: false, down: false, left: false, right: false },
+    shift: false,
+  };
+  const axisMap = { lx: 0, ly: 1, rx: 2, ry: 3 };
+  const axisSelects = { lx: dom.axisLx, ly: dom.axisLy, rx: dom.axisRx, ry: dom.axisRy };
+  const audioState = { enabled: true, ctx: null };
+
+  const logEvents = [];
+  const MAX_LOG = 6;
+  let candidatesVersion = 0;
+  let lastPanelSig = null;
+  let gestureAudioWasReady = false;
+  let axisBars = [];
+  let lastAxisUI = 0;
+
+  const leftUI = { highlightEls: [], labels: new Map() };
+  const rightUI = { sectorEls: [], labelEls: [] };
+  const ui = { t9Cells: new Map(), candEls: [] };
+
+  const padsMeta = {
+    supported: typeof navigator.getGamepads === 'function',
+    list: [],
+    selectedIndex: null,
+    pollSig: null,
+    lastKey: null,
+    eventsReady: false,
+  };
+
+  /* ============================================================
+     5. Sound : tiny synthesized cues, unlocked by a user gesture
+     ============================================================ */
+  function audioIsRunning() {
+    return !!(audioState.ctx && audioState.ctx.state === 'running');
+  }
+
+  function syncSoundUI() {
+    const supported = !!(window.AudioContext || window.webkitAudioContext);
+    const running = audioIsRunning();
+    const enabled = audioState.enabled;
+    dom.soundBtn.classList.toggle('is-on', enabled && running);
+    dom.soundBtn.classList.toggle('is-pending', enabled && !running);
+    dom.soundBtn.classList.toggle('is-off', !enabled);
+    dom.soundBtn.setAttribute('aria-pressed', String(enabled));
+    if (!enabled) {
+      dom.soundLabel.textContent = '提示音 关';
+      dom.soundBtn.title = '提示音已关闭（点击开启）';
+    } else if (!supported) {
+      dom.soundLabel.textContent = '无提示音';
+      dom.soundBtn.title = '当前浏览器不支持 Web Audio';
+    } else if (running) {
+      dom.soundLabel.textContent = '提示音 开';
+      dom.soundBtn.title = '提示音已开启（点击关闭）';
+    } else {
+      dom.soundLabel.textContent = '提示音 待启用';
+      dom.soundBtn.title = '浏览器要求先与页面交互：点击页面任意处，或再点一次本按钮启用提示音';
+    }
+  }
+
+  function primeAudio() {
+    if (!audioState.enabled) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { syncSoundUI(); return; }
+    if (!audioState.ctx) {
+      try {
+        audioState.ctx = new AC();
+        audioState.ctx.onstatechange = syncSoundUI;
+      } catch (err) {
+        audioState.ctx = null;
+        syncSoundUI();
+        return;
+      }
+    }
+    const ctx = audioState.ctx;
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(syncSoundUI).catch(() => syncSoundUI());
+    }
+    syncSoundUI();
+  }
+
+  function tone(freq, offset = 0, duration = 0.08, options = {}) {
+    if (!audioState.enabled) return;
+    const ctx = audioState.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    try {
+      const start = ctx.currentTime + offset;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = options.type || 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      if (options.to) osc.frequency.exponentialRampToValueAtTime(options.to, start + duration);
+      const peak = options.gain ?? 0.04;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(peak, start + Math.min(0.015, duration * 0.25));
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + duration + 0.03);
+    } catch (err) {
+      /* 声音是增强反馈，失败不影响输入 */
+    }
+  }
+
+  function soundSelect(step = 0) {
+    const freq = 560 + (step % 9) * 28;
+    tone(freq, 0, 0.055, { type: 'triangle', gain: 0.034, to: freq * 1.08 });
+  }
+  function soundDwellReady() {
+    tone(783.99, 0, 0.16, { gain: 0.045 });
+    tone(987.77, 0.105, 0.17, { gain: 0.045 });
+    tone(1318.51, 0.215, 0.28, { gain: 0.05 });
+  }
+  function soundCommit(extended = false) {
+    if (extended) {
+      tone(659.25, 0, 0.11, { type: 'triangle', gain: 0.045 });
+      tone(880, 0.09, 0.13, { type: 'triangle', gain: 0.045 });
+      tone(1174.66, 0.19, 0.22, { gain: 0.05 });
+    } else {
+      tone(523.25, 0, 0.08, { type: 'triangle', gain: 0.045 });
+      tone(783.99, 0.035, 0.12, { gain: 0.034 });
+    }
+  }
+  function soundCancel() {
+    tone(230, 0, 0.14, { type: 'sine', gain: 0.032, to: 150 });
+  }
+  function soundDelete() {
+    tone(540, 0, 0.055, { type: 'triangle', gain: 0.032, to: 360 });
+    tone(360, 0.04, 0.08, { type: 'triangle', gain: 0.028 });
+  }
+
+  /* ============================================================
+     6. Toast + event log
+     ============================================================ */
+  function showToast(title, detail = '', kind = 'ok') {
+    const host = dom.toastHost;
+    while (host.children.length >= 3) host.firstElementChild.remove();
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.dataset.kind = kind;
+    const dot = document.createElement('span');
+    dot.className = 'toast-dot';
+    const strong = document.createElement('strong');
+    strong.textContent = title;
+    el.append(dot, strong);
+    if (detail) {
+      const span = document.createElement('span');
+      span.textContent = detail;
+      el.append(span);
+    }
+    host.append(el);
+    setTimeout(() => {
+      el.classList.add('is-leaving');
+      setTimeout(() => el.remove(), 230);
+    }, 3000);
+  }
+
+  function fmtClock(date) {
+    return `${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
+  }
+
+  function renderLog() {
+    dom.eventLog.replaceChildren();
+    for (const ev of logEvents) {
+      const li = document.createElement('li');
+      li.className = 'log-item';
+      li.dataset.type = ev.type;
+      const dot = document.createElement('span');
+      dot.className = 'log-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      const time = document.createElement('time');
+      time.textContent = fmtClock(ev.time);
+      const msg = document.createElement('span');
+      msg.className = 'log-msg';
+      msg.textContent = ev.text;
+      li.append(dot, time, msg);
+      dom.eventLog.append(li);
+    }
+  }
+
+  function addLog(text, type = 'info') {
+    logEvents.unshift({ text, type, time: new Date() });
+    if (logEvents.length > MAX_LOG) logEvents.pop();
+    renderLog();
+  }
+
+  /* ============================================================
+     7. T9 board
+     ============================================================ */
+  function buildBoard() {
+    dom.t9Board.replaceChildren();
+    ui.t9Cells.clear();
+    for (let key = 1; key <= 9; key += 1) {
+      const def = KEY_DEFS[key];
+      const isModeKey = key === 1;
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = 't9-cell';
+      cell.dataset.key = String(key);
+      let downAt;
+      if (isModeKey) {
+        cell.addEventListener('pointerdown', ev => { downAt = ev.timeStamp; });
+        cell.addEventListener('pointercancel', () => { downAt = undefined; });
+      }
+      // 仅 click 提交，避免按下、松开和浏览器合成点击重复写入。
+      cell.addEventListener('click', ev => {
+        if (wheelMode !== 't9' || dom.settingsDialog.open) return;
+        const extended = isModeKey && ev.detail > 0 && ev.timeStamp - downAt >= cfg.dwellMs;
+        downAt = undefined;
+        if (lSt.active) invalidateLeft('已直接选择按键');
+        commitLeft(key, extended);
+        if (host && isModeKey) body.focus({ preventScroll: true });
+      });
+      cell.setAttribute('aria-label', isModeKey
+        ? '按键 1，模式键。普通功能：回到中心后进入符号轮盘；长按功能：选中并长按后回到中心，进入数字轮盘。'
+        : `按键 ${key}，字母 ${def.letters}。普通功能：输入数字 ${key}；没有长按功能。`);
+
+      const num = document.createElement('span');
+      num.className = 'cell-num';
+      num.textContent = String(key);
+      num.setAttribute('aria-hidden', 'true');
+
+      const letters = document.createElement('span');
+      letters.className = 'cell-letters';
+      letters.textContent = def.letters;
+      letters.setAttribute('aria-hidden', 'true');
+
+      cell.append(num, letters);
+
+      if (isModeKey) {
+        // 只有 1 号位有长按能力；其他按键不显示扩展角标与长按进度条。
+        const ext = document.createElement('span');
+        ext.className = 'cell-ext is-wide';
+        ext.textContent = def.ext;
+        ext.title = `${def.extLabel}（长按后回到中心）`;
+        ext.setAttribute('aria-hidden', 'true');
+
+        const dwell = document.createElement('span');
+        dwell.className = 'cell-dwell';
+        const bar = document.createElement('i');
+        dwell.append(bar);
+        dwell.setAttribute('aria-hidden', 'true');
+
+        cell.append(ext, dwell);
+      }
+
+      dom.t9Board.append(cell);
+      ui.t9Cells.set(key, cell);
+    }
+  }
+
+  /* ============================================================
+     8. SVG spatial fields
+     ============================================================ */
+  function buildLeftField() {
+    const svg = dom.leftField;
+    const wheel = currentWheel();
+    const n = wheel.outer.length;
+    const step = 360 / n;
+    const half = step / 2;
+    const bottomIdx = n % 2 === 0 ? n / 2 : -1;
+    const R = FIELD.R;
+    const outerPx = cfg.outer * R;
+    const innerPx = Math.min(outerPx - 8, Math.max(8, (cfg.deadzone + ENTER_EPS) * R));
+    const labelR = R * 0.755;
+    const angleOf = (index) => 90 - index * step;
+    const parts = [];
+
+    svg.dataset.wheel = wheel.id;
+    svg.setAttribute('aria-label', wheel.id === 't9'
+      ? '左摇杆 T9 主轮盘：正上或正下轻推选中 5，继续推到底选中 2 或 8；左、右、斜向离开死区即选中对应外键；回中确认。'
+      : wheel.id === 'symbol'
+        ? '符号轮盘：方向推动选择符号，回中上屏并返回 T9 主轮盘；正上或正下轻推选中“返回”。'
+        : '数字轮盘：方向推动选择 0 到 9，回中写入数字并留在本盘；正上或正下轻推选中“返回”。');
+
+    parts.push(`<defs>
+      <radialGradient id="leftFieldBg" cx="50%" cy="42%" r="68%">
+        <stop offset="0%" stop-color="#1a2826"/>
+        <stop offset="55%" stop-color="#101a19"/>
+        <stop offset="100%" stop-color="#0a1010"/>
+      </radialGradient>
+      <pattern id="leftDots" width="18" height="18" patternUnits="userSpaceOnUse">
+        <circle cx="1" cy="1" r="0.8" fill="rgba(224,244,227,.15)"/>
+      </pattern>
+    </defs>`);
+
+    parts.push(`<circle class="field-disc" cx="${FIELD.cx}" cy="${FIELD.cy}" r="${R}" style="fill:url(#leftFieldBg)"/>`);
+    parts.push(`<circle class="field-dots" cx="${FIELD.cx}" cy="${FIELD.cy}" r="${R - 1}" fill="url(#leftDots)"/>`);
+
+    // 24 个刻度
+    for (let i = 0; i < 24; i += 1) {
+      const angle = i * 15;
+      const len = i % 6 === 0 ? 9 : 5;
+      const [x1, y1] = polar(R - 1.5, angle);
+      const [x2, y2] = polar(R - 1.5 - len, angle);
+      parts.push(`<line class="tick" x1="${xy(x1)}" y1="${xy(y1)}" x2="${xy(x2)}" y2="${xy(y2)}"/>`);
+    }
+
+    // 基础分区：只有正上/正下两个扇区拆成“内圈中心动作 + 外圈键”；
+    // 其它方向离开死区后直接属于对应外键。
+    for (let i = 0; i < n; i += 1) {
+      const center = angleOf(i);
+      const isSplit = i === 0 || i === bottomIdx;
+      if (isSplit) {
+        parts.push(`<path class="zone-base center" d="${annularSectorPath(innerPx, outerPx, center - half, center + half)}"/>`);
+        parts.push(`<path class="zone-base" d="${annularSectorPath(outerPx, R, center - half, center + half)}"/>`);
+      } else {
+        parts.push(`<path class="zone-base" d="${annularSectorPath(innerPx, R, center - half, center + half)}"/>`);
+      }
+    }
+
+    // 高亮层：一个键可能对应多个 SVG 区域（中心动作有上下两块），所以用数组存引用。
+    for (let i = 0; i < n; i += 1) {
+      const center = angleOf(i);
+      const item = wheel.outer[i];
+      const isSplit = i === 0 || i === bottomIdx;
+      if (isSplit) {
+        parts.push(`<path class="zone-highlight" data-key="${escapeHtml(String(wheel.centerKey))}" d="${annularSectorPath(innerPx, outerPx, center - half, center + half)}"/>`);
+        parts.push(`<path class="zone-highlight" data-key="${escapeHtml(String(item.key))}" d="${annularSectorPath(outerPx, R, center - half, center + half)}"/>`);
+      } else {
+        parts.push(`<path class="zone-highlight" data-key="${escapeHtml(String(item.key))}" d="${annularSectorPath(innerPx, R, center - half, center + half)}"/>`);
+      }
+    }
+
+    // 扇区分界线 + 起推环 / 阈值环 / 外环
+    for (let i = 0; i < n; i += 1) {
+      const boundary = angleOf(i) + half;
+      const [x1, y1] = polar(innerPx, boundary);
+      const [x2, y2] = polar(R - 12, boundary);
+      parts.push(`<line class="boundary" x1="${xy(x1)}" y1="${xy(y1)}" x2="${xy(x2)}" y2="${xy(y2)}"/>`);
+    }
+    parts.push(`<circle class="ring-guide" cx="${FIELD.cx}" cy="${FIELD.cy}" r="${xy(innerPx)}"/>`);
+    parts.push(`<circle class="ring-threshold" cx="${FIELD.cx}" cy="${FIELD.cy}" r="${xy(outerPx)}"/>`);
+    parts.push(`<circle class="ring-outer" cx="${FIELD.cx}" cy="${FIELD.cy}" r="${R}"/>`);
+
+    // 长按进度弧：只控制 dashoffset；子轮盘不显示
+    const arcR = Math.min(R - 5, outerPx + 8.5);
+    parts.push(`<circle class="dwell-arc" id="leftDwellArc" cx="${FIELD.cx}" cy="${FIELD.cy}" r="${xy(arcR)}" pathLength="100" transform="rotate(-90 ${FIELD.cx} ${FIELD.cy})" style="stroke-dasharray:100;stroke-dashoffset:100"/>`);
+
+    // 轨迹与向量
+    parts.push(`<polyline class="cursor-trail" id="leftTrail" points=""/>`);
+    parts.push(`<line class="cursor-vector" id="leftVectorLine" x1="${FIELD.cx}" y1="${FIELD.cy}" x2="${FIELD.cx}" y2="${FIELD.cy}"/>`);
+
+    // 外圈标签
+    for (let i = 0; i < n; i += 1) {
+      const item = wheel.outer[i];
+      const [x, y] = polar(labelR, angleOf(i));
+      const sub = item.sub ? `<text class="letters" y="14">${escapeHtml(item.sub)}</text>` : '';
+      parts.push(`<g class="field-label" data-key="${escapeHtml(String(item.key))}" transform="translate(${xy(x)} ${xy(y)})"><g class="label-core"><text class="digit" y="${item.sub ? -1 : 6}">${escapeHtml(item.label)}</text>${sub}</g></g>`);
+    }
+
+    // 中心标签（T9 的 5 或子轮盘的“返回”）
+    const centerIsWord = wheel.centerLabel.length > 1;
+    const centerSub = wheel.centerSub ? `<text class="letters" y="${centerIsWord ? 15 : 16}">${escapeHtml(wheel.centerSub)}</text>` : '';
+    parts.push(`<g class="field-label is-center${centerIsWord ? ' is-word' : ''}" data-key="${escapeHtml(String(wheel.centerKey))}" transform="translate(${FIELD.cx} ${FIELD.cy})"><g class="label-core"><text class="digit" y="${centerIsWord ? -3 : -2}">${escapeHtml(wheel.centerLabel)}</text>${centerSub}</g></g>`);
+
+    // 光标
+    parts.push(`<circle class="cursor-halo" id="leftCursorHalo" cx="${FIELD.cx}" cy="${FIELD.cy}" r="17"/>`);
+    parts.push(`<circle class="cursor-dot" id="leftCursorDot" cx="${FIELD.cx}" cy="${FIELD.cy}" r="6.2"/>`);
+
+    svg.innerHTML = parts.join('');
+    leftUI.field = svg;
+    leftUI.vectorLine = $('#leftVectorLine', svg);
+    leftUI.trail = $('#leftTrail', svg);
+    leftUI.dwellArc = $('#leftDwellArc', svg);
+    if (leftUI.dwellArc) {
+      // 显式设置 pathLength，避免不同浏览器解析 innerHTML 时对大小写处理不一致。
+      leftUI.dwellArc.setAttribute('pathLength', '100');
+      leftUI.dwellArc.style.strokeDasharray = '100';
+      leftUI.dwellArc.style.strokeDashoffset = '100';
+    }
+    leftUI.halo = $('#leftCursorHalo', svg);
+    leftUI.dot = $('#leftCursorDot', svg);
+    leftUI.highlightEls = Array.from(svg.querySelectorAll('.zone-highlight[data-key]'));
+    leftUI.labels.clear();
+    for (const el of svg.querySelectorAll('.field-label[data-key]')) leftUI.labels.set(el.dataset.key, el);
+    svg.classList.remove('is-active', 'is-dwell', 'is-dwelling');
+  }
+
+  function buildRightFieldBase() {
+    const svg = dom.rightField;
+    const R = FIELD.R;
+    const parts = [];
+
+    parts.push(`<defs>
+      <radialGradient id="rightFieldBg" cx="50%" cy="42%" r="68%">
+        <stop offset="0%" stop-color="#192527"/>
+        <stop offset="55%" stop-color="#101819"/>
+        <stop offset="100%" stop-color="#0a1010"/>
+      </radialGradient>
+      <pattern id="rightDots" width="18" height="18" patternUnits="userSpaceOnUse">
+        <circle cx="1" cy="1" r="0.8" fill="rgba(224,244,227,.15)"/>
+      </pattern>
+    </defs>`);
+
+    parts.push(`<circle class="field-disc" cx="${FIELD.cx}" cy="${FIELD.cy}" r="${R}" style="fill:url(#rightFieldBg)"/>`);
+    parts.push(`<circle class="field-dots" cx="${FIELD.cx}" cy="${FIELD.cy}" r="${R - 1}" fill="url(#rightDots)"/>`);
+
+    for (let i = 0; i < 24; i += 1) {
+      const angle = i * 15;
+      const len = i % 6 === 0 ? 9 : 5;
+      const [x1, y1] = polar(R - 1.5, angle);
+      const [x2, y2] = polar(R - 1.5 - len, angle);
+      parts.push(`<line class="tick" x1="${xy(x1)}" y1="${xy(y1)}" x2="${xy(x2)}" y2="${xy(y2)}"/>`);
+    }
+    parts.push(`<circle class="ring-soft" cx="${FIELD.cx}" cy="${FIELD.cy}" r="${xy(R * 0.5)}"/>`);
+    parts.push(`<circle class="ring-outer" cx="${FIELD.cx}" cy="${FIELD.cy}" r="${R}"/>`);
+
+    parts.push(`<g id="rightHighlights"></g>`);
+    parts.push(`<g id="rightSectorLines"></g>`);
+    parts.push(`<g id="rightCenterHint" class="center-hint">
+      <text id="rightCenterTitle" class="hint-title" x="${FIELD.cx}" y="${FIELD.cy - 5}">暂无</text>
+      <text id="rightCenterSub" class="hint-sub" x="${FIELD.cx}" y="${FIELD.cy + 12}">候选</text>
+    </g>`);
+    parts.push(`<polyline class="cursor-trail" id="rightTrail" points=""/>`);
+    parts.push(`<line class="cursor-vector" id="rightVectorLine" x1="${FIELD.cx}" y1="${FIELD.cy}" x2="${FIELD.cx}" y2="${FIELD.cy}"/>`);
+    parts.push(`<g id="rightLabels"></g>`);
+    parts.push(`<circle class="cursor-halo" id="rightCursorHalo" cx="${FIELD.cx}" cy="${FIELD.cy}" r="17"/>`);
+    parts.push(`<circle class="cursor-dot" id="rightCursorDot" cx="${FIELD.cx}" cy="${FIELD.cy}" r="6.2"/>`);
+
+    svg.innerHTML = parts.join('');
+    rightUI.field = svg;
+    rightUI.highlights = $('#rightHighlights', svg);
+    rightUI.sectorLines = $('#rightSectorLines', svg);
+    rightUI.centerTitle = $('#rightCenterTitle', svg);
+    rightUI.centerSub = $('#rightCenterSub', svg);
+    rightUI.labels = $('#rightLabels', svg);
+    rightUI.trail = $('#rightTrail', svg);
+    rightUI.vectorLine = $('#rightVectorLine', svg);
+    rightUI.halo = $('#rightCursorHalo', svg);
+    rightUI.dot = $('#rightCursorDot', svg);
+    rightUI.sectorEls = [];
+    rightUI.labelEls = [];
+  }
+
+  function updateRightCandidates(list) {
+    const n = list.length;
+    const R = FIELD.R;
+    const labelR = R * 0.70;
+    const high = [];
+    const lines = [];
+    const labels = [];
+
+    if (n === 1) {
+      high.push(`<circle class="zone-highlight" data-index="0" cx="${FIELD.cx}" cy="${FIELD.cy}" r="${R}"/>`);
+    } else if (n > 1) {
+      const step = 360 / n;
+      for (let i = 0; i < n; i += 1) {
+        const center = 90 - i * step;
+        high.push(`<path class="zone-highlight" data-index="${i}" d="${annularSectorPath(0, R, center - step / 2, center + step / 2)}"/>`);
+      }
+      for (let i = 0; i < n; i += 1) {
+        const boundary = 90 - (i + 0.5) * step;
+        const [x, y] = polar(R, boundary);
+        lines.push(`<line class="boundary right-boundary" x1="${FIELD.cx}" y1="${FIELD.cy}" x2="${xy(x)}" y2="${xy(y)}"/>`);
+      }
+    }
+
+    const maxChars = n <= 4 ? 3 : 2;
+    list.forEach((item, i) => {
+      const center = 90 - i * (360 / Math.max(1, n));
+      const [x, y] = polar(labelR, center);
+      const text = item.w.length > maxChars ? `${item.w.slice(0, maxChars)}…` : item.w;
+      labels.push(`<g class="field-label is-candidate" data-index="${i}" transform="translate(${xy(x)} ${xy(y)})"><g class="label-core"><text class="slot-no" y="-14">${i + 1}</text><text class="slot-word" y="5">${escapeHtml(text)}</text></g></g>`);
+    });
+
+    rightUI.highlights.innerHTML = high.join('');
+    rightUI.sectorLines.innerHTML = lines.join('');
+    rightUI.labels.innerHTML = labels.join('');
+    rightUI.sectorEls = Array.from(rightUI.highlights.children);
+    rightUI.labelEls = Array.from(rightUI.labels.children);
+    rightUI.centerTitle.textContent = n ? '回中' : '暂无';
+    rightUI.centerSub.textContent = n ? '上屏' : '候选';
+  }
+
+  /* ============================================================
+     9. Candidate rail, composer output, right field refresh
+     ============================================================ */
+  function renderOutput() {
+    transfer.disabled = !state.output;
+    const out = dom.outputText;
+    out.replaceChildren();
+    if (!state.output) {
+      const placeholder = document.createElement('span');
+      placeholder.className = 'placeholder';
+      placeholder.textContent = '轻推左摇杆，开始输入…';
+      out.append(placeholder);
+    } else {
+      out.append(document.createTextNode(state.output));
+      const caret = document.createElement('span');
+      caret.className = 'caret';
+      caret.setAttribute('aria-hidden', 'true');
+      out.append(caret);
+    }
+    dom.charCount.textContent = `${Array.from(state.output).length} 字`;
+    out.scrollTop = out.scrollHeight;
+  }
+
+  function syncComposeLine() {
+    const hasDraft = state.draft.length > 0;
+    dom.composeCode.textContent = hasDraft ? state.draft : '—';
+    dom.composeCode.classList.toggle('is-empty', !hasDraft);
+    const preview = dom.composePreview;
+    preview.replaceChildren();
+    preview.classList.remove('is-warn');
+    if (wheelMode !== 't9') {
+      preview.textContent = wheelMode === 'digit'
+        ? '数字轮盘：回中写入数字并留在本盘；轻推 ↑/↓ 选「返回」'
+        : '符号轮盘：方向选符号，回中上屏并回 T9；轻推 ↑/↓ 选「返回」';
+      return;
+    }
+    if (!hasDraft) {
+      preview.textContent = '轻推左摇杆，开始输入；回中写入编码';
+      return;
+    }
+    if (!state.candidates.length) {
+      preview.classList.add('is-warn');
+      preview.textContent = '暂无匹配候选；可继续输入，或用键盘 Backspace / 手柄 A 键退格';
+      return;
+    }
+    preview.append(document.createTextNode('首选 '));
+    const strong = document.createElement('strong');
+    strong.textContent = state.candidates[0].w;
+    preview.append(strong, document.createTextNode(' · 右摇杆选中候选，回中上屏'));
+  }
+
+  function renderCandidates() {
+    const list = state.candidates;
+    const rail = dom.candidateRail;
+    rail.replaceChildren();
+    ui.candEls = [];
+
+    if (!list.length) {
+      const empty = document.createElement('div');
+      empty.className = 'candidate-empty';
+      const glyph = document.createElement('span');
+      glyph.className = 'empty-glyph';
+      glyph.textContent = '∅';
+      glyph.setAttribute('aria-hidden', 'true');
+      const copy = document.createElement('span');
+      if (wheelMode !== 't9') {
+        glyph.textContent = '↺';
+        copy.textContent = `当前在${currentWheel().name}，候选词暂不可用；回到 T9 主轮盘后再继续选词。`;
+      } else {
+        copy.textContent = state.draft
+          ? '当前编码没有匹配候选。可继续输入；或按键盘 Backspace / 手柄 A 键退格。'
+          : '等待左摇杆写入编码；编码 6、4 可得到“你 / 泥 / 你好”等候选。';
+      }
+      empty.append(glyph, copy);
+      rail.append(empty);
+    } else {
+      list.forEach((item, index) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.addEventListener('click', () => {
+          if (state.candidates[index] !== item || dom.settingsDialog.open) return;
+          commitRight(index);
+          if (host) body.focus({ preventScroll: true });
+        });
+        chip.className = 'cand';
+        chip.dataset.index = String(index);
+        const idx = document.createElement('span');
+        idx.className = 'idx';
+        idx.textContent = String(index + 1);
+        const text = document.createElement('span');
+        text.className = 'text';
+        const word = document.createElement('span');
+        word.className = 'word';
+        word.textContent = item.w;
+        const py = document.createElement('span');
+        py.className = 'py';
+        py.textContent = item.t || item.p;
+        text.append(word, py);
+        chip.append(idx, text);
+        rail.append(chip);
+        ui.candEls.push(chip);
+      });
+    }
+
+    if (wheelMode !== 't9') dom.candidateMeta.textContent = '子轮盘模式';
+    else if (!state.draft) dom.candidateMeta.textContent = '等待编码';
+    else if (!list.length) dom.candidateMeta.textContent = '0 个 · 无匹配';
+    else dom.candidateMeta.textContent = `${list.length} 个候选 · 回中上屏`;
+
+    updateRightCandidates(list);
+    syncComposeLine();
+    lastPanelSig = null;
+  }
+
+  function refreshCandidates() {
+    state.candidates = findCandidates(state.draft);
+    candidatesVersion += 1;
+    renderCandidates();
+  }
+
+  /* ============================================================
+     10. Left-stick decision logic
+     ============================================================ */
+  function chooseLeftKey(inp, active, currentKey) {
+    const wheel = currentWheel();
+    const n = wheel.outer.length;
+    const step = 360 / n;
+    const half = step / 2;
+    const bottomIdx = n % 2 === 0 ? n / 2 : -1;
+    const angle = toDeg(Math.atan2(inp.y, inp.x));
+    const angleOf = (index) => 90 - index * step;
+
+    // 角度扇区：以当前占用的扇区为优先，带 ±4° 回滞，避免边界抖动。
+    let idx = mod(Math.round((90 - angle) / step), n);
+    if (active) {
+      if (currentKey === wheel.centerKey) {
+        const dTop = angDist(angle, 90);
+        const dBottom = bottomIdx >= 0 ? angDist(angle, -90) : Infinity;
+        if (dTop <= half + ANGLE_HYST || dBottom <= half + ANGLE_HYST) {
+          idx = dTop <= dBottom ? 0 : bottomIdx;
+        }
+      } else {
+        const curIdx = wheel.outer.findIndex((item) => item.key === currentKey);
+        if (curIdx >= 0 && angDist(angle, angleOf(curIdx)) <= half + ANGLE_HYST) idx = curIdx;
+      }
+    }
+
+    const outerKey = wheel.outer[idx].key;
+    const centerKey = wheel.centerKey;
+    const isSplit = idx === 0 || (bottomIdx >= 0 && idx === bottomIdx);
+
+    // 关键修正：只有正上/正下两个扇区用推幅区分“中心动作”和“外环键”。
+    // 其余方向（左、右、斜向）一离开死区就立即选中对应外环键。
+    if (!isSplit) return outerKey;
+
+    if (!active) return inp.mag >= cfg.outer ? outerKey : centerKey;
+    if (currentKey === outerKey) return inp.mag <= cfg.outer - cfg.hysteresis ? centerKey : outerKey;
+    if (currentKey === centerKey) return inp.mag >= cfg.outer + cfg.hysteresis ? outerKey : centerKey;
+    return inp.mag >= cfg.outer ? outerKey : centerKey;
+  }
+
+  // 当前选中的是否是“正上 / 正下”的外环键（T9 的 2 / 8、子轮盘的顶/底外键）。
+  // 这类外键的内侧就是中心动作（5 / 返回），回中时会经过它，需要做速度防误触。
+  function splitOuterIndex(wheel, key) {
+    if (typeof key !== 'number') return -1;
+    const n = wheel.outer.length;
+    const idx = wheel.outer.findIndex((item) => item.key === key);
+    if (idx === -1) return -1;
+    const bottomIdx = n % 2 === 0 ? n / 2 : -1;
+    return idx === 0 || idx === bottomIdx ? idx : -1;
+  }
+
+  function angleWithinOuterSector(inp, index, wheel) {
+    const n = wheel.outer.length;
+    const step = 360 / n;
+    const center = 90 - index * step;
+    return angDist(toDeg(Math.atan2(inp.y, inp.x)), center) <= step / 2 + ANGLE_HYST;
+  }
+
+  function resetLeftTracking() {
+    lSt.prevMag = 0;
+    lSt.prevTime = 0;
+    lSt.passThrough = false;
+    lSt.innerSince = 0;
+    lSt.settleSince = 0;
+    lSt.speedEma = 0;
+  }
+
+  /* ============================================================
+     11. Context arbitration between the two sticks
+     ============================================================ */
+  function cancelRight(reason) {
+    rSt.active = false;
+    rSt.idx = null;
+    rSt.lockout = true;
+    rSt.cancelReason = reason;
+    rSt.trail.length = 0;
+    addLog(`右摇杆选择取消 · ${reason}`, 'cancel');
+    soundCancel();
+    showToast('右摇杆选择已取消', reason, 'warn');
+    lastPanelSig = null;
+  }
+
+  function invalidateRight(reason) {
+    if (rSt.active) cancelRight(reason);
+    // 即使右摇杆此刻未处于选择态也锁住，直到它回到中心。
+    // 这样“上下文刚变化”的那一帧里若右摇杆正被推动，不会直接用旧手势选中新候选。
+    rSt.lockout = true;
+  }
+
+  function invalidateLeft(reason) {
+    if (lSt.active) {
+      lSt.active = false;
+      lSt.key = null;
+      lSt.ready = false;
+      lSt.lockout = true;
+      lSt.trail.length = 0;
+      resetLeftTracking();
+      addLog(`左摇杆选择取消 · ${reason}`, 'cancel');
+      soundCancel();
+      showToast('左摇杆选择已取消', reason, 'warn');
+    } else {
+      lSt.lockout = true;
+    }
+    lastPanelSig = null;
+  }
+
+  /* ============================================================
+     12. Commit actions
+     ============================================================ */
+  function switchWheel(mode, options = {}) {
+    const target = WHEELS[mode];
+    if (!target) return;
+
+    const rightWasActive = rSt.active;
+    invalidateRight(options.reason || '轮盘切换');
+    if (!rightWasActive) rSt.cancelReason = '';
+
+    // 切换轮盘意味着结束当前 T9 组合：有候选先把首选上屏，没有候选则舍弃无效编码。
+    let flushed = null;
+    let discardedDraft = false;
+    if (state.draft) {
+      if (state.candidates.length) {
+        flushed = state.candidates[0].w;
+        state.output += flushed;
+      } else {
+        discardedDraft = true;
+      }
+      state.draft = '';
+    }
+
+    wheelMode = mode;
+    lSt.active = false;
+    lSt.key = null;
+    lSt.ready = false;
+    lSt.dwellStart = 0;
+    lSt.lockout = true;
+    lSt.trail.length = 0;
+    resetLeftTracking();
+
+    refreshCandidates();
+    renderOutput();
+    buildLeftField();
+    lastPanelSig = null;
+
+    let message = options.log || (mode === 't9' ? '返回 T9 主轮盘' : `进入${target.name}`);
+    if (flushed) message += `（先上屏首选「${flushed}」）`;
+    else if (discardedDraft) message += '（无效编码已舍弃）';
+    addLog(message, options.logType || 'mode');
+    if (options.toastTitle) showToast(options.toastTitle, options.toastDetail || '', 'info');
+  }
+
+  function commitLeft(key, extended) {
+    /* ---------- 子轮盘：符号盘 / 数字盘 ---------- */
+    if (wheelMode !== 't9') {
+      const wheel = currentWheel();
+      if (key === wheel.centerKey) {
+        switchWheel('t9', {
+          reason: '返回 T9 主轮盘',
+          log: '回中确认：返回 T9 主轮盘',
+          toastTitle: '返回 T9 主轮盘',
+          toastDetail: WHEELS.t9.hint,
+        });
+        return;
+      }
+      const item = wheelItem(key, wheel);
+      if (!item) return;
+      state.output += item.label;
+      renderOutput();
+      if (wheel.id === 'symbol') {
+        switchWheel('t9', {
+          reason: `已上屏符号「${item.label}」`,
+          log: `回中确认：符号「${item.label}」上屏 → 返回 T9 主轮盘`,
+          logType: 'commit',
+          toastTitle: '已上屏符号',
+          toastDetail: `「${item.label}」· 返回 T9 主轮盘`,
+        });
+        soundCommit(false);
+      } else {
+        // 数字轮盘选完留在本盘，方便连续输入多位数字。
+        addLog(`回中确认：数字 ${item.label} 上屏 · 留在数字轮盘`, 'commit');
+        soundCommit(false);
+      }
+      return;
+    }
+
+    /* ---------- T9 主轮盘：1 号位负责切换子轮盘 ---------- */
+    if (key === 1) {
+      const toDigit = !!extended;
+      switchWheel(toDigit ? 'digit' : 'symbol', {
+        reason: toDigit ? '1 号位长按 → 数字轮盘' : '1 号位短推 → 符号轮盘',
+        log: toDigit ? '1 号位长按就绪 → 打开数字轮盘' : '1 号位短推 → 打开符号轮盘',
+        toastTitle: toDigit ? '进入数字轮盘' : '进入符号轮盘',
+        toastDetail: toDigit
+          ? '方向选 0–9，回中写入并留在本盘；轻推 ↑/↓ 选「返回」'
+          : '方向选符号，回中上屏并回 T9；轻推 ↑/↓ 选「返回」',
+      });
+      return;
+    }
+
+    // 2–9 只有普通功能：写入一个 T9 编码位；没有长按扩展。
+    if (state.draft.length >= MAX_DRAFT) {
+      addLog(`回中确认：${key} → 编码已达 ${MAX_DRAFT} 位上限，忽略本次数字`, 'warn');
+      soundCancel();
+      return;
+    }
+    invalidateRight('候选已更新');
+    state.draft += String(key);
+    refreshCandidates();
+    addLog(`回中确认：${key} → 写入编码「${state.draft}」`, 'left');
+    soundCommit(false);
+  }
+
+  // 统一的退格动作：有未上屏编码先删编码位；没有编码再删上屏文本最后一个字符。
+  // 目前由手柄 A / 主按钮触发（按钮 0），也可被其他入口复用。
+  function performBackspace(prefix, options = {}) {
+    const logType = options.logType || 'delete';
+    if (state.draft) {
+      invalidateRight('编码已退格');
+      state.draft = state.draft.slice(0, -1);
+      refreshCandidates();
+      addLog(`${prefix} → 退格，编码剩「${state.draft || '空'}」`, logType);
+      soundDelete();
+      return true;
+    }
+    if (state.output) {
+      const chars = Array.from(state.output);
+      chars.pop();
+      state.output = chars.join('');
+      renderOutput();
+      addLog(`${prefix} → 退格，删除上屏末字`, logType);
+      soundDelete();
+      return true;
+    }
+    addLog(`${prefix} → 退格（无可删内容）`, 'warn');
+    soundCancel();
+    return false;
+  }
+
+  function commitRight(index) {
+    const item = state.candidates[index];
+    if (!item) {
+      rSt.active = false;
+      rSt.idx = null;
+      rSt.trail.length = 0;
+      return;
+    }
+    invalidateLeft('文本已上屏');
+    rSt.active = false;
+    rSt.idx = null;
+    rSt.lockout = false;
+    rSt.cancelReason = '';
+    rSt.trail.length = 0;
+
+    state.output += item.w;
+    state.draft = '';
+    refreshCandidates();
+    renderOutput();
+
+    addLog(`回中上屏：「${item.w}」· ${item.t || item.p}`, 'commit');
+    soundCommit(false);
+    lastPanelSig = null;
+  }
+
+  /* ============================================================
+     13. Per-frame state machines
+     ============================================================ */
+  function stepLeft(inp, now) {
+    const enter = cfg.deadzone + ENTER_EPS;
+    const release = Math.max(0.02, cfg.deadzone - RELEASE_EPS);
+
+    if (lSt.lockout) {
+      if (inp.mag <= release) lSt.lockout = false;
+      return;
+    }
+
+    if (!lSt.active) {
+      if (inp.mag > enter) {
+        lSt.active = true;
+        lSt.key = chooseLeftKey(inp, false, null);
+        lSt.dwellStart = now;
+        lSt.ready = false;
+        lSt.trail.length = 0;
+        resetLeftTracking();
+        lSt.prevMag = inp.mag;
+        lSt.prevTime = now;
+        addLog(`左摇杆选中 ${describeTarget(lSt.key)}`, 'left');
+        soundSelect(soundStepForKey(lSt.key));
+        lastPanelSig = null;
+      }
+      return;
+    }
+
+    if (inp.mag <= release) {
+      const key = lSt.key;
+      const wasReady = lSt.ready;
+      lSt.active = false;
+      lSt.key = null;
+      lSt.ready = false;
+      lSt.trail.length = 0;
+      resetLeftTracking();
+      commitLeft(key, wasReady);
+      lastPanelSig = null;
+      return;
+    }
+
+    const wheel = currentWheel();
+    const splitIdx = splitOuterIndex(wheel, lSt.key);
+    const innerThreshold = cfg.outer - cfg.hysteresis;
+    const dt = clamp((now - (lSt.prevTime || now)) / 1000, 0.004, 0.08);
+    const inwardSpeed = (lSt.prevMag - inp.mag) / dt;
+    let nextKey;
+
+    if (splitIdx >= 0 && inp.mag <= innerThreshold && angleWithinOuterSector(inp, splitIdx, wheel)) {
+      // 上/下外环键 → 内圈（5 / 返回）：第一次进入内圈时看向内速度。
+      // 速度快 = 只是松手回中，保持外键；速度慢 = 有意进入中心动作。
+      if (!lSt.innerSince) {
+        lSt.innerSince = now;
+        lSt.settleSince = 0;
+        lSt.speedEma = inwardSpeed;
+        lSt.passThrough = inwardSpeed >= cfg.centerReturnSpeed;
+      } else {
+        // 用平滑后的径向速度判断“停住”，避免手柄在静止保持时的小抖动不停打断停住计时。
+        lSt.speedEma = lSt.speedEma * 0.7 + inwardSpeed * 0.3;
+      }
+      // 快速回中后如果在 5 / 返回 区停住足够久，也视为有意选择中心动作。
+      if (Math.abs(lSt.speedEma) < CENTER_SETTLE_SPEED) {
+        if (!lSt.settleSince) lSt.settleSince = now;
+      } else {
+        lSt.settleSince = 0;
+      }
+      if (lSt.passThrough && lSt.settleSince && now - lSt.settleSince >= CENTER_LINGER_MS) {
+        lSt.passThrough = false;
+      }
+      nextKey = lSt.passThrough ? lSt.key : chooseLeftKey(inp, true, lSt.key);
+    } else {
+      lSt.innerSince = 0;
+      lSt.settleSince = 0;
+      lSt.passThrough = false;
+      nextKey = chooseLeftKey(inp, true, lSt.key);
+    }
+
+    if (nextKey !== lSt.key) {
+      const prev = lSt.key;
+      lSt.key = nextKey;
+      lSt.dwellStart = now;
+      lSt.ready = false;
+      lSt.passThrough = false;
+      lSt.innerSince = 0;
+      lSt.settleSince = 0;
+      lSt.speedEma = 0;
+      addLog(`连续轨迹改选 ${describeTarget(prev)} → ${describeTarget(nextKey)}`, 'left');
+      soundSelect(soundStepForKey(nextKey));
+      lastPanelSig = null;
+    }
+
+    // 只有 T9 主轮盘里的 1 号位有长按功能：长按就绪 → 回中进入数字轮盘。
+    if (wheelMode === 't9' && lSt.key === 1 && !lSt.ready && now - lSt.dwellStart >= cfg.dwellMs) {
+      lSt.ready = true;
+      addLog(`长按 ${formatDwellSeconds()}s 就绪 · 1 号位 → 进入数字轮盘`, 'dwell');
+      soundDwellReady();
+      lastPanelSig = null;
+    }
+
+    lSt.prevMag = inp.mag;
+    lSt.prevTime = now;
+    lSt.trail.push({ x: inp.x, y: inp.y });
+    if (lSt.trail.length > 30) lSt.trail.shift();
+  }
+
+  function buttonIsPressed(pad, index) {
+    const button = pad && pad.buttons ? pad.buttons[index] : null;
+    if (!button) return false;
+    if (typeof button === 'boolean') return button;
+    return !!(button.pressed || (typeof button.value === 'number' && button.value > 0.5));
+  }
+
+  // 手柄 A / 主按钮（标准布局按钮 0）按一下 = 一次退格。按住只算一次，不做连发。
+  function stepPadButtons() {
+    const pad = getSelectedPad();
+    if (!pad) {
+      padAOwner = null;
+      padAWasPressed = false;
+      return;
+    }
+    const owner = padKey(pad);
+    const pressed = buttonIsPressed(pad, 0);
+    if (owner !== padAOwner) {
+      padAOwner = owner;
+      padAWasPressed = pressed;
+      return;
+    }
+    const edge = pressed && !padAWasPressed;
+    padAWasPressed = pressed;
+    if (!edge || !aBackspaceEnabled || dom.settingsDialog.open) return;
+    performBackspace('手柄 A 键');
+  }
+
+  function chooseRightIndex(inp, active, currentIdx) {
+    const count = state.candidates.length;
+    if (count <= 1) return 0;
+    const angle = toDeg(Math.atan2(inp.y, inp.x));
+    const step = 360 / count;
+    if (active && currentIdx != null && currentIdx < count) {
+      const center = 90 - currentIdx * step;
+      if (angDist(angle, center) <= step / 2 + ANGLE_HYST) return currentIdx;
+    }
+    return nearestCandidateIndex(angle, count);
+  }
+
+  function stepRight(inp) {
+    const enter = cfg.deadzone + ENTER_EPS;
+    const release = Math.max(0.02, cfg.deadzone - RELEASE_EPS);
+
+    if (rSt.lockout) {
+      if (inp.mag <= release) {
+        rSt.lockout = false;
+        if (rSt.cancelReason) {
+          rSt.cancelReason = '';
+          lastPanelSig = null;
+        }
+      }
+      return;
+    }
+
+    // 符号 / 数字子轮盘期间右摇杆暂停；切回 T9 时保持锁定直到回中。
+    if (wheelMode !== 't9') {
+      rSt.active = false;
+      rSt.idx = null;
+      rSt.trail.length = 0;
+      return;
+    }
+
+    if (!rSt.active) {
+      if (inp.mag > enter && state.candidates.length > 0) {
+        rSt.active = true;
+        rSt.idx = chooseRightIndex(inp, false, null);
+        rSt.cancelReason = '';
+        rSt.trail.length = 0;
+        const item = state.candidates[rSt.idx];
+        addLog(`右摇杆选中候选 ${rSt.idx + 1}「${item.w}」`, 'right');
+        soundSelect(rSt.idx + 3);
+        lastPanelSig = null;
+      }
+      return;
+    }
+
+    if (!state.candidates.length) {
+      rSt.active = false;
+      rSt.idx = null;
+      rSt.lockout = true;
+      rSt.cancelReason = '候选已更新';
+      rSt.trail.length = 0;
+      lastPanelSig = null;
+      return;
+    }
+
+    if (inp.mag <= release) {
+      const index = rSt.idx;
+      if (index != null && state.candidates[index]) commitRight(index);
+      else {
+        rSt.active = false;
+        rSt.idx = null;
+        rSt.trail.length = 0;
+      }
+      lastPanelSig = null;
+      return;
+    }
+
+    const nextIdx = chooseRightIndex(inp, true, rSt.idx);
+    if (nextIdx !== rSt.idx) {
+      const prev = rSt.idx;
+      rSt.idx = nextIdx;
+      addLog(`候选连续改选 ${prev + 1} → ${nextIdx + 1}「${state.candidates[nextIdx].w}」`, 'right');
+      soundSelect(nextIdx + 3);
+      lastPanelSig = null;
+    }
+
+    rSt.trail.push({ x: inp.x, y: inp.y });
+    if (rSt.trail.length > 30) rSt.trail.shift();
+  }
+
+  /* ============================================================
+     14. Input sources: gamepad, pointer drag, keyboard fallback
+     ============================================================ */
+  function getSelectedPad() {
+    return padsMeta.list.find((pad) => pad.index === padsMeta.selectedIndex) || null;
+  }
+
+  function axisValue(pad, index) {
+    if (!pad || !pad.axes) return 0;
+    const value = Number(pad.axes[index]);
+    return Number.isFinite(value) ? clamp(value, -1, 1) : 0;
+  }
+
+  function keyboardVector(side) {
+    const k = kb[side];
+    let x = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+    let y = (k.up ? 1 : 0) - (k.down ? 1 : 0);
+    if (!x && !y) return null;
+    const len = Math.hypot(x, y);
+    x /= len;
+    y /= len;
+    const mag = side === 'left' && kb.shift ? 0.30 : 0.92;
+    return { x: x * mag, y: y * mag };
+  }
+
+  function readInput(side) {
+    let gamepadInput = null;
+    const pad = getSelectedPad();
+    if (pad) {
+      // swapSticks 只交换物理手柄的左右摇杆功能：界面左面板（轮盘）改用物理右摇杆，
+      // 界面右面板（候选）改用物理左摇杆。指针 / 键盘模拟仍对应界面左右面板。
+      const useRightAxes = side === 'left' ? swapSticks : !swapSticks;
+      const xIndex = useRightAxes ? axisMap.rx : axisMap.lx;
+      const yIndex = useRightAxes ? axisMap.ry : axisMap.ly;
+      // 手柄原始 Y 轴向下为正；内部统一为 x 向右、y 向上。
+      const [x, y] = clampDisc(axisValue(pad, xIndex), -axisValue(pad, yIndex));
+      gamepadInput = { x, y, mag: Math.hypot(x, y), source: 'gamepad' };
+    }
+
+    // 优先级：正在推动的手柄（推幅 > 0.25）> 指针拖拽 > 键盘 > 静止手柄。
+    // 真手柄明确推动时永远优先，这样即使键鼠模拟状态意外残留，也不会把真实手柄输入“盖住”。
+    if (gamepadInput && gamepadInput.mag > 0.25) return gamepadInput;
+
+    const p = pointerState[side];
+    if (p.active) {
+      const [x, y] = clampDisc(p.x, p.y);
+      return { x, y, mag: Math.hypot(x, y), source: 'pointer' };
+    }
+
+    const kv = keyboardVector(side);
+    if (kv) return { x: kv.x, y: kv.y, mag: Math.hypot(kv.x, kv.y), source: 'keyboard' };
+
+    if (gamepadInput) return gamepadInput;
+    return { x: 0, y: 0, mag: 0, source: 'none' };
+  }
+
+  function pointerVectorFromEvent(svg, ev) {
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width || !rect.height) return [0, 0];
+    const vx = ((ev.clientX - rect.left) / rect.width) * 360;
+    const vy = ((ev.clientY - rect.top) / rect.height) * 360;
+    const dx = (vx - FIELD.cx) / FIELD.R;
+    const dy = -(vy - FIELD.cy) / FIELD.R;
+    return clampDisc(dx, dy);
+  }
+
+  function updatePointerVector(svg, side, ev) {
+    const [x, y] = pointerVectorFromEvent(svg, ev);
+    pointerState[side].x = x;
+    pointerState[side].y = y;
+  }
+
+  function releasePointer(svg, side) {
+    const p = pointerState[side];
+    if (!p.active) return;
+    p.active = false;
+    p.x = 0;
+    p.y = 0;
+    p.id = null;
+    svg.classList.remove('is-dragging');
+  }
+
+  function bindFieldPointer(svg, side) {
+    svg.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      if (side === 'right' && wheelMode !== 't9') return; // 子轮盘期间右摇杆暂停
+      const p = pointerState[side];
+      if (p.active) return;
+      ev.preventDefault();
+      p.active = true;
+      p.id = ev.pointerId;
+      try { svg.setPointerCapture(ev.pointerId); } catch (err) { /* pointer capture is optional */ }
+      svg.classList.add('is-dragging');
+      updatePointerVector(svg, side, ev);
+    });
+    svg.addEventListener('pointermove', (ev) => {
+      const p = pointerState[side];
+      if (!p.active || p.id !== ev.pointerId) return;
+      ev.preventDefault();
+      updatePointerVector(svg, side, ev);
+    });
+    const finish = (ev) => {
+      const p = pointerState[side];
+      if (!p.active) return;
+      if (ev.pointerId !== undefined && ev.pointerId !== p.id) return;
+      releasePointer(svg, side);
+    };
+    svg.addEventListener('pointerup', finish);
+    svg.addEventListener('pointercancel', finish);
+    svg.addEventListener('lostpointercapture', finish);
+    svg.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  }
+
+  const KEY_ACTIONS = {
+    KeyW: { side: 'left', dir: 'up' },
+    KeyS: { side: 'left', dir: 'down' },
+    KeyA: { side: 'left', dir: 'left' },
+    KeyD: { side: 'left', dir: 'right' },
+    ArrowUp: { side: 'right', dir: 'up' },
+    ArrowDown: { side: 'right', dir: 'down' },
+    ArrowLeft: { side: 'right', dir: 'left' },
+    ArrowRight: { side: 'right', dir: 'right' },
+  };
+
+  function clearKeyboard() {
+    kb.left.up = kb.left.down = kb.left.left = kb.left.right = false;
+    kb.right.up = kb.right.down = kb.right.left = kb.right.right = false;
+    kb.shift = false;
+  }
+
+  function isTextEntryTarget(target) {
+    if (!target || !(target instanceof Element)) return false;
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+  }
+
+  function onKeyDown(ev) {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(ev.code);
+    if (digit && wheelMode === 't9' && !dom.settingsDialog.open && !isTextEntryTarget(ev.target)) {
+      ev.preventDefault();
+      if (!ev.repeat) ui.t9Cells.get(Number(digit[1])).click();
+      return;
+    }
+    if (ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') {
+      if (!dom.settingsDialog.open) kb.shift = true;
+      return;
+    }
+    // 键盘 Backspace 作为无手柄时的退格模拟（手柄 A 键在 stepPadButtons 里处理）。
+    if (ev.code === 'Backspace') {
+      if (dom.settingsDialog.open || isTextEntryTarget(ev.target)) return;
+      ev.preventDefault();
+      performBackspace('键盘退格');
+      return;
+    }
+    const action = KEY_ACTIONS[ev.code];
+    if (!action) return;
+    if (dom.settingsDialog.open || isTextEntryTarget(ev.target)) return;
+    ev.preventDefault();
+    if (ev.repeat) return;
+    kb[action.side][action.dir] = true;
+  }
+
+  function onKeyUp(ev) {
+    if (ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') {
+      kb.shift = false;
+      return;
+    }
+    const action = KEY_ACTIONS[ev.code];
+    if (!action) return;
+    if (kb[action.side][action.dir]) {
+      ev.preventDefault();
+      kb[action.side][action.dir] = false;
+    }
+  }
+
+  /* ============================================================
+     15. Gamepad discovery, selection and axis tuning
+     ============================================================ */
+  function readGamepads() {
+    if (!padsMeta.supported) return [];
+    let raw = null;
+    try { raw = navigator.getGamepads(); } catch (err) { return []; }
+    if (!raw) return [];
+    const out = [];
+    for (let i = 0; i < raw.length; i += 1) {
+      const pad = raw[i];
+      if (pad) out.push(pad);
+    }
+    return out;
+  }
+
+  function padKey(pad) {
+    return pad ? `${pad.index}:${pad.id}` : null;
+  }
+
+  function shortPadName(id) {
+    let name = String(id || '未知手柄');
+    name = name.replace(/\s*\([^()]*(?:STANDARD GAMEPAD|Vendor:|XInput)[^()]*\)\s*$/i, '').trim();
+    if (name.length > 38) name = `${name.slice(0, 37)}…`;
+    return name || '未知手柄';
+  }
+
+  function updatePadPill() {
+    const pill = dom.padPill;
+    pill.classList.toggle('is-unsupported', !padsMeta.supported);
+    if (!padsMeta.supported) {
+      pill.classList.remove('is-on');
+      dom.padPillTitle.textContent = '浏览器不支持手柄';
+      dom.padPillSub.textContent = '请使用 Chrome / Edge / Firefox';
+      pill.title = '当前浏览器没有 Gamepad API';
+      return;
+    }
+    const pad = getSelectedPad();
+    if (pad) {
+      pill.classList.add('is-on');
+      const multiple = padsMeta.list.length > 1;
+      dom.padPillTitle.textContent = multiple ? `已连接 ${padsMeta.list.length} 个手柄` : '手柄已连接';
+      dom.padPillSub.textContent = multiple ? `当前：${shortPadName(pad.id)}` : shortPadName(pad.id);
+      pill.title = `当前手柄：${pad.id}（点击切换或调校）`;
+    } else {
+      pill.classList.remove('is-on');
+      dom.padPillTitle.textContent = '手柄未连接';
+      dom.padPillSub.textContent = '按任意键唤醒 · 点击连接';
+      pill.title = '打开手柄连接与调校';
+    }
+  }
+
+  function updateSupportNote() {
+    const note = dom.supportNote;
+    let text = '';
+    let kind = 'is-ok';
+    if (!padsMeta.supported) {
+      text = '当前浏览器没有 Gamepad API。请使用桌面版 Chrome、Edge 或 Firefox 打开本页；键鼠模拟仍然可用。';
+      kind = 'is-warn';
+    } else if (!window.isSecureContext) {
+      text = '当前页面不是安全上下文，浏览器可能禁用 Gamepad API。请改用本地文件、http://localhost 或 HTTPS 打开。';
+      kind = 'is-warn';
+    } else if (!padsMeta.list.length) {
+      text = 'Gamepad API 已就绪。连接手柄后，请按一下任意按键或摇杆完成唤醒。';
+    } else {
+      const pad = getSelectedPad();
+      const countText = padsMeta.list.length > 1 ? `已检测到 ${padsMeta.list.length} 个手柄，当前使用 #${pad ? pad.index : '—'}。` : '已检测到 1 个手柄。';
+      text = pad && pad.mapping === 'standard'
+        ? `${countText}当前为标准映射，通常无需改轴映射；首次使用前请按下任意键唤醒。`
+        : `${countText}当前为非标准映射；若摇杆无反应，请在下方手动指定轴。`;
+    }
+    note.textContent = text;
+    note.className = `note ${kind}`;
+  }
+
+  function renderDeviceList() {
+    const wrap = dom.deviceList;
+    wrap.replaceChildren();
+    if (!padsMeta.list.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-device';
+      empty.textContent = '尚未检测到手柄。连接 USB 或蓝牙手柄后，按一下任意按键或摇杆。';
+      wrap.append(empty);
+      return;
+    }
+    for (const pad of padsMeta.list) {
+      const selected = pad.index === padsMeta.selectedIndex;
+      const row = document.createElement('label');
+      row.className = `device-row${selected ? ' is-selected' : ''}`;
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'padChoice';
+      input.value = String(pad.index);
+      input.checked = selected;
+      input.setAttribute('aria-label', `选择手柄 ${shortPadName(pad.id)}`);
+      const info = document.createElement('span');
+      info.className = 'device-info';
+      const name = document.createElement('span');
+      name.className = 'device-name';
+      name.textContent = shortPadName(pad.id);
+      name.title = pad.id;
+      const meta = document.createElement('span');
+      meta.className = 'device-meta';
+      const axes = pad.axes ? pad.axes.length : 0;
+      const buttons = pad.buttons ? pad.buttons.length : 0;
+      meta.textContent = `#${pad.index} · ${pad.mapping === 'standard' ? 'standard' : 'non-standard'} · ${axes} 轴 · ${buttons} 键`;
+      info.append(name, meta);
+      const tag = document.createElement('span');
+      tag.className = 'device-tag';
+      tag.textContent = selected ? '当前' : (pad.mapping === 'standard' ? '标准' : '非标准');
+      row.append(input, info, tag);
+      wrap.append(row);
+    }
+  }
+
+  function syncAxisSelectOptions() {
+    const pad = getSelectedPad();
+    const axesCount = pad && pad.axes ? pad.axes.length : 0;
+    const count = Math.max(8, Math.min(16, axesCount));
+    for (const key of Object.keys(axisSelects)) {
+      const sel = axisSelects[key];
+      if (sel.options.length !== count) {
+        sel.replaceChildren();
+        for (let i = 0; i < count; i += 1) {
+          const option = document.createElement('option');
+          option.value = String(i);
+          option.textContent = `轴 ${i}`;
+          sel.append(option);
+        }
+      }
+      sel.value = String(axisMap[key]);
+      if (sel.value !== String(axisMap[key])) {
+        const option = document.createElement('option');
+        option.value = String(axisMap[key]);
+        option.textContent = `轴 ${axisMap[key]}`;
+        sel.append(option);
+        sel.value = option.value;
+      }
+    }
+  }
+
+  function rebuildAxisMonitor() {
+    const wrap = dom.axisMonitor;
+    wrap.replaceChildren();
+    axisBars = [];
+    const pad = getSelectedPad();
+    if (!pad) {
+      const empty = document.createElement('div');
+      empty.className = 'axis-empty';
+      empty.textContent = '没有可用手柄。连接并唤醒后，这里会显示每个轴的实时数值。';
+      wrap.append(empty);
+      return;
+    }
+    const axes = pad.axes || [];
+    const count = Math.min(16, Math.max(4, axes.length));
+    for (let i = 0; i < count; i += 1) {
+      const row = document.createElement('div');
+      row.className = 'axis-row';
+      const name = document.createElement('span');
+      name.className = 'axis-name';
+      name.textContent = `轴 ${i}`;
+      const track = document.createElement('span');
+      track.className = 'axis-track';
+      const fill = document.createElement('span');
+      fill.className = 'axis-fill';
+      track.append(fill);
+      const value = document.createElement('span');
+      value.className = 'axis-value';
+      value.textContent = '+0.00';
+      row.append(name, track, value);
+      wrap.append(row);
+      axisBars.push({ fill, value });
+    }
+    updateAxisMonitor(true);
+  }
+
+  function updateAxisMonitor(force = false) {
+    const now = performance.now();
+    if (!force && now - lastAxisUI < 70) return;
+    lastAxisUI = now;
+    if (!dom.settingsDialog.open && !force) return;
+    const pad = getSelectedPad();
+    if (!pad || !axisBars.length) return;
+    const axes = pad.axes || [];
+    for (let i = 0; i < axisBars.length; i += 1) {
+      const raw = Number(axes[i]);
+      const value = Number.isFinite(raw) ? clamp(raw, -1, 1) : 0;
+      const pct = Math.abs(value) * 50;
+      const bar = axisBars[i];
+      if (value >= 0) {
+        bar.fill.style.left = '50%';
+        bar.fill.style.width = `${pct.toFixed(1)}%`;
+      } else {
+        bar.fill.style.left = `${(50 - pct).toFixed(1)}%`;
+        bar.fill.style.width = `${pct.toFixed(1)}%`;
+      }
+      bar.value.textContent = `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)}`;
+    }
+  }
+
+  function syncPadUI(options = {}) {
+    updatePadPill();
+    if (dom.settingsDialog.open) {
+      renderDeviceList();
+      syncAxisSelectOptions();
+      rebuildAxisMonitor();
+      updateSupportNote();
+      if (options.focusSelected) {
+        const checked = dom.deviceList.querySelector('input[name="padChoice"]:checked');
+        if (checked) checked.focus({ preventScroll: true });
+      }
+    }
+
+    const pad = getSelectedPad();
+    const key = padKey(pad);
+    if (!padsMeta.eventsReady) {
+      padsMeta.eventsReady = true;
+      padsMeta.lastKey = key;
+      return;
+    }
+    if (key !== padsMeta.lastKey) {
+      const hadPad = padsMeta.lastKey !== null;
+      if (pad) {
+        showToast(hadPad ? '已切换手柄' : '手柄已连接', `${shortPadName(pad.id)} · ${pad.mapping === 'standard' ? '标准布局' : '非标准布局'}`, hadPad ? 'info' : 'ok');
+      } else {
+        showToast('手柄已断开', '已切换为键鼠模拟输入', 'warn');
+      }
+      padsMeta.lastKey = key;
+      if (dom.settingsDialog.open) updateSupportNote();
+    }
+  }
+
+  function pollPads(options = {}) {
+    const pads = readGamepads();
+    padsMeta.list = pads;
+    if (!pads.some((pad) => pad.index === padsMeta.selectedIndex)) {
+      padsMeta.selectedIndex = pads.length ? pads[0].index : null;
+    }
+    const sig = `${pads.map((pad) => `${pad.index}:${pad.id}:${pad.mapping || ''}:${pad.axes ? pad.axes.length : 0}`).join('|')}#${padsMeta.selectedIndex ?? 'null'}`;
+    if (sig !== padsMeta.pollSig || options.force) {
+      padsMeta.pollSig = sig;
+      syncPadUI({ focusSelected: !!options.focusSelected });
+    }
+  }
+
+  /* ============================================================
+     16. Settings drawer
+     ============================================================ */
+  function sliderFill(input) {
+    const min = Number(input.min);
+    const max = Number(input.max);
+    const value = Number(input.value);
+    const pct = ((value - min) / (max - min)) * 100;
+    input.style.setProperty('--fill', `${pct.toFixed(1)}%`);
+  }
+
+  function syncDwellControl() {
+    if (dom.dwellControl) {
+      for (const btn of dom.dwellControl.querySelectorAll('[data-dwell]')) {
+        const active = Number(btn.dataset.dwell) === cfg.dwellMs;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-checked', String(active));
+      }
+    }
+    if (dom.dwellVal) dom.dwellVal.textContent = `${formatDwellSeconds()} 秒`;
+  }
+
+  function syncSliderUI() {
+    const rows = [
+      [dom.deadzoneRange, dom.deadzoneVal, 'deadzone', 2],
+      [dom.outerRange, dom.outerVal, 'outer', 2],
+      [dom.hysteresisRange, dom.hysteresisVal, 'hysteresis', 2],
+      [dom.centerSpeedRange, dom.centerSpeedVal, 'centerReturnSpeed', 1],
+    ];
+    for (const [input, output, key, digits] of rows) {
+      const text = cfg[key].toFixed(digits);
+      input.value = text;
+      output.textContent = text;
+      sliderFill(input);
+    }
+    syncDwellControl();
+  }
+
+  function openSettings() {
+    if (dom.settingsDialog.open) return;
+    clearKeyboard();
+    releasePointer(dom.leftField, 'left');
+    releasePointer(dom.rightField, 'right');
+    pollPads({ force: false });
+    updateSupportNote();
+    renderDeviceList();
+    syncAxisSelectOptions();
+    rebuildAxisMonitor();
+    syncSliderUI();
+    syncOptionUI();
+    dom.settingsDialog.showModal();
+    body.classList.add('dialog-open');
+    dom.closeDialogBtn.focus({ preventScroll: true });
+  }
+
+  /* ============================================================
+     17. Reset and initialisation
+     ============================================================ */
+  function resetDemo(options = {}) {
+    // 一并清掉可能残留的键盘 / 指针模拟状态，避免它们盖住手柄输入。
+    clearKeyboard();
+    releasePointer(dom.leftField, 'left');
+    releasePointer(dom.rightField, 'right');
+
+    state.output = '';
+    state.draft = '';
+    state.candidates = [];
+    wheelMode = 't9';
+    lSt.active = false;
+    lSt.key = null;
+    lSt.ready = false;
+    lSt.dwellStart = 0;
+    lSt.lockout = true;
+    lSt.trail.length = 0;
+    resetLeftTracking();
+    rSt.active = false;
+    rSt.idx = null;
+    rSt.lockout = true;
+    rSt.cancelReason = '';
+    rSt.trail.length = 0;
+
+    buildLeftField();
+    renderOutput();
+    refreshCandidates();
+    logEvents.length = 0;
+    addLog('演示已重置 · 等待输入', 'info');
+    lastPanelSig = null;
+
+    if (options.toast !== false) showToast('已清空文本与输入状态', '', 'info');
+  }
+
+  // 取消两只摇杆当前未完成的手势并锁定到各自回中；用于切换左右互换等设置时。
+  function suspendStickGestures() {
+    lSt.active = false;
+    lSt.key = null;
+    lSt.ready = false;
+    lSt.dwellStart = 0;
+    lSt.lockout = true;
+    lSt.trail.length = 0;
+    resetLeftTracking();
+    rSt.active = false;
+    rSt.idx = null;
+    rSt.lockout = true;
+    rSt.cancelReason = '';
+    rSt.trail.length = 0;
+    lastPanelSig = null;
+  }
+
+  function updateReadouts(lIn, rIn) {
+    const write = (prefix, inp) => {
+      dom[`${prefix}Vector`].textContent = `${signed(inp.x)}, ${signed(inp.y)}`;
+      dom[`${prefix}Mag`].textContent = inp.mag.toFixed(2);
+      const swappedPad = inp.source === 'gamepad' && swapSticks;
+      dom[`${prefix}Source`].textContent = swappedPad
+        ? (prefix === 'left' ? '手柄·右' : '手柄·左')
+        : (SOURCE_LABELS[inp.source] || '—');
+    };
+    write('left', lIn);
+    write('right', rIn);
+  }
+
+  function syncWheelChrome() {
+    const wheel = currentWheel();
+    for (const cell of ui.t9Cells.values()) cell.disabled = wheel.id !== 't9';
+    dom.leftTitle.textContent = wheel.title;
+    dom.wheelModeBar.dataset.wheel = wheel.id;
+    dom.wheelModeName.textContent = wheel.name;
+    dom.wheelModeHint.textContent = `${swapSticks ? '已互换：本面板由物理右摇杆控制 · ' : ''}${wheel.hint}`;
+    dom.headModeChip.textContent = wheel.id === 't9' ? '左键码 · 右选词' : `${wheel.name} · 右选词暂停`;
+    dom.dwellChip.textContent = `1 号位长按 ${formatDwellSeconds()}s`;
+    dom.boardMeta.textContent = `2–9 仅普通操作 · 1 号位长按 ${formatDwellSeconds()} 秒 → 数字轮盘`;
+  }
+
+  function syncOptionUI() {
+    if (dom.swapControl) {
+      for (const btn of dom.swapControl.querySelectorAll('[data-swap]')) {
+        const active = (btn.dataset.swap === '1') === swapSticks;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-checked', String(active));
+      }
+    }
+    if (dom.aBackspaceControl) {
+      for (const btn of dom.aBackspaceControl.querySelectorAll('[data-aback]')) {
+        const active = (btn.dataset.aback === '1') === aBackspaceEnabled;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-checked', String(active));
+      }
+    }
+    dom.abackChip.textContent = aBackspaceEnabled ? 'A 键 = 退格' : 'A 键退格关';
+    dom.swapChip.classList.toggle('is-hidden', !swapSticks);
+  }
+
+  function panelSignature() {
+    return [
+      wheelMode, cfg.dwellMs, candidatesVersion, state.draft, swapSticks ? 1 : 0,
+      lSt.active ? 1 : 0, String(lSt.key ?? ''), lSt.ready ? 1 : 0, lSt.lockout ? 1 : 0,
+      rSt.active ? 1 : 0, rSt.idx ?? -1, rSt.lockout ? 1 : 0, rSt.cancelReason,
+    ].join('|');
+  }
+
+  function syncPanelsNow() {
+    const wheel = currentWheel();
+    const isT9 = wheelMode === 't9';
+    const lOn = lSt.active;
+    const lKey = lSt.key;
+    const lReady = lOn && isT9 && lKey === 1 && lSt.ready;
+    const meterActive = isT9 && lOn && lKey === 1;
+    const dwellSec = formatDwellSeconds();
+
+    syncWheelChrome();
+    dom.leftDwellMeter.classList.toggle('is-disabled', !meterActive);
+    dom.rightStateCard.classList.toggle('is-disabled', !isT9);
+
+    dom.leftPhase.textContent = !lOn ? '待机' : lReady ? '长按就绪' : '选择中';
+    dom.leftPhase.dataset.phase = !lOn ? 'idle' : lReady ? 'dwell' : 'select';
+    const badge = lOn ? targetBadge(lKey, wheel) : { big: '—', sub: '未选键' };
+    dom.leftKeyBig.textContent = badge.big;
+    dom.leftKeySub.textContent = badge.sub;
+    dom.leftStateCard.classList.toggle('is-ready', lReady);
+
+    if (!isT9) {
+      dom.leftKicker.textContent = lOn ? 'SELECT · 选择中' : `IDLE · ${wheel.name}`;
+      if (!lOn) {
+        dom.leftStateTitle.textContent = `${wheel.name} · 推动选择`;
+        dom.leftStateSub.textContent = wheel.id === 'symbol'
+          ? '方向推动选中符号，回中上屏并返回 T9；轻推正上 / 正下选中「返回」，回中回 T9。'
+          : '方向推动选择 0–9，回中写入数字并留在本盘；轻推正上 / 正下选中「返回」，回中回 T9。';
+      } else if (lKey === wheel.centerKey) {
+        dom.leftStateTitle.textContent = '返回 T9 主轮盘';
+        dom.leftStateSub.textContent = '回中切回 T9 主轮盘；本次不会写入任何文字。';
+      } else if (wheel.id === 'symbol') {
+        const item = wheelItem(lKey, wheel);
+        const isSplitOuter = splitOuterIndex(wheel, lKey) >= 0;
+        dom.leftStateTitle.textContent = `符号「${item ? item.label : lKey}」`;
+        dom.leftStateSub.textContent = isSplitOuter
+          ? `快速回中直接上屏「${item ? item.label : lKey}」；慢速回到中心区或在中心区停住 ${(CENTER_LINGER_MS / 1000).toFixed(2)} 秒，才会改为选中「返回」。`
+          : '回中上屏这个符号，并自动返回 T9 主轮盘。';
+      } else {
+        const item = wheelItem(lKey, wheel);
+        const isSplitOuter = splitOuterIndex(wheel, lKey) >= 0;
+        dom.leftStateTitle.textContent = `数字 ${item ? item.label : lKey}`;
+        dom.leftStateSub.textContent = isSplitOuter
+          ? `快速回中写入数字 ${item ? item.label : lKey} 并留在本盘；慢速回到中心区或在中心区停住 ${(CENTER_LINGER_MS / 1000).toFixed(2)} 秒，才会改为选中「返回」。`
+          : '回中写入这个数字，并继续留在数字轮盘。';
+      }
+      dom.leftDwellLabel.textContent = '子轮盘 · 无长按功能';
+    } else if (!lOn) {
+      dom.leftKicker.textContent = 'IDLE · 待机';
+      dom.leftStateTitle.textContent = '推动左摇杆开始选择';
+      dom.leftStateSub.textContent = '正上 / 正下轻推选 5，推到底选 2 / 8；左右与斜向按方向选键。从 2 / 8 快速回中会直接执行原键，不会误触 5。';
+      dom.leftDwellLabel.textContent = '仅 1 号位有长按功能';
+    } else if (lKey === 1) {
+      if (!lReady) {
+        dom.leftKicker.textContent = 'SELECT · 模式键';
+        dom.leftStateTitle.textContent = '按键 1 · 轮盘切换';
+        dom.leftStateSub.textContent = `回中进入符号轮盘；继续推住长按 ${dwellSec}s 再回中，进入数字轮盘。`;
+        dom.leftDwellLabel.textContent = `长按 ${dwellSec}s → 进入数字轮盘`;
+      } else {
+        dom.leftKicker.textContent = 'DWELL · 长按就绪';
+        dom.leftStateTitle.textContent = '长按已就绪 · 进入数字轮盘';
+        dom.leftStateSub.textContent = '保持选中并回到中心后进入 0–9 数字轮盘；不会自动切换。';
+        dom.leftDwellLabel.textContent = '长按就绪：进入数字轮盘';
+      }
+    } else {
+      dom.leftKicker.textContent = 'SELECT · 选择中';
+      dom.leftStateTitle.textContent = lKey === 5 ? '中心键 5 · 轻推上 / 下' : `按键 ${lKey} · ${t9KeyTag(lKey)}`;
+      if (lKey === 5) {
+        dom.leftStateSub.textContent = '继续向正上或正下推过外环阈值可改选 2 / 8；回中执行普通功能「5」。';
+      } else if (splitOuterIndex(wheel, lKey) >= 0) {
+        dom.leftStateSub.textContent = `快速回中执行「${lKey}」，不会切到 5；慢速回到 5 区或在 5 区停住 ${(CENTER_LINGER_MS / 1000).toFixed(2)} 秒，才会选中 5。`;
+      } else {
+        dom.leftStateSub.textContent = `左右与斜向按方向立即改选；回中执行普通功能「${lKey}」。`;
+      }
+      dom.leftDwellLabel.textContent = '当前按键无长按功能';
+    }
+
+    const count = state.candidates.length;
+    const activeItem = rSt.active && rSt.idx != null ? state.candidates[rSt.idx] : null;
+    const lockedWithReason = !rSt.active && rSt.lockout && !!rSt.cancelReason;
+
+    if (!isT9) {
+      dom.rightPhase.textContent = '子轮盘';
+      dom.rightPhase.dataset.phase = 'none';
+      dom.rightKeyBig.textContent = '—';
+      dom.rightKeySub.textContent = '暂停';
+      dom.rightKicker.textContent = 'SUBWHEEL · 候选暂停';
+      dom.rightStateTitle.textContent = '候选选择暂不可用';
+      dom.rightStateSub.textContent = wheel.id === 'symbol'
+        ? '当前在符号轮盘；回到 T9 主轮盘后再选择候选词。'
+        : '当前在数字轮盘；轻推正上 / 正下选中「返回」，回中切回 T9 后再选候选词。';
+      return;
+    }
+
+    if (rSt.active) {
+      dom.rightPhase.textContent = '选择中';
+      dom.rightPhase.dataset.phase = 'select';
+    } else if (lockedWithReason) {
+      dom.rightPhase.textContent = '已取消';
+      dom.rightPhase.dataset.phase = 'lock';
+    } else if (!count) {
+      dom.rightPhase.textContent = '无候选';
+      dom.rightPhase.dataset.phase = 'none';
+    } else {
+      dom.rightPhase.textContent = '待机';
+      dom.rightPhase.dataset.phase = 'idle';
+    }
+
+    dom.rightKeyBig.textContent = activeItem ? String(rSt.idx + 1) : '—';
+    dom.rightKeySub.textContent = activeItem ? '候选槽' : '未选';
+
+    if (activeItem) {
+      dom.rightKicker.textContent = 'SELECT · 选择中';
+      dom.rightStateTitle.textContent = `候选 ${rSt.idx + 1} · ${activeItem.w}`;
+      dom.rightStateSub.textContent = `${activeItem.t || activeItem.p} · 继续移动可改选；回中上屏。`;
+    } else if (lockedWithReason) {
+      dom.rightKicker.textContent = 'LOCK · 已取消';
+      dom.rightStateTitle.textContent = '选择已取消';
+      dom.rightStateSub.textContent = `${rSt.cancelReason}；先回到中心，再重新推动右摇杆。`;
+    } else if (!count) {
+      dom.rightKicker.textContent = 'EMPTY · 无候选';
+      dom.rightStateTitle.textContent = '等待左侧编码';
+      dom.rightStateSub.textContent = state.draft
+        ? '当前编码没有匹配候选；可继续输入，或用 A 键退格。'
+        : '左摇杆回中写入编码后，候选词会按扇区排布在圆盘上。';
+    } else {
+      dom.rightKicker.textContent = 'READY · 待选择';
+      dom.rightStateTitle.textContent = '推动右摇杆选择候选';
+      dom.rightStateSub.textContent = `共 ${count} 个候选；扇区移动可改选，回中上屏。`;
+    }
+  }
+
+  function syncPanelsIfNeeded() {
+    const sig = panelSignature();
+    if (sig === lastPanelSig) return;
+    lastPanelSig = sig;
+    syncPanelsNow();
+  }
+
+  function drawField(kind, inp, trail) {
+    const f = kind === 'left' ? leftUI : rightUI;
+    const cx = FIELD.cx + inp.x * FIELD.R;
+    const cy = FIELD.cy - inp.y * FIELD.R;
+    f.halo.setAttribute('cx', cx.toFixed(1));
+    f.halo.setAttribute('cy', cy.toFixed(1));
+    f.dot.setAttribute('cx', cx.toFixed(1));
+    f.dot.setAttribute('cy', cy.toFixed(1));
+    f.vectorLine.setAttribute('x2', cx.toFixed(1));
+    f.vectorLine.setAttribute('y2', cy.toFixed(1));
+    if (trail.length >= 2) {
+      f.trail.setAttribute('points', trail.map((p) => `${(FIELD.cx + p.x * FIELD.R).toFixed(1)},${(FIELD.cy - p.y * FIELD.R).toFixed(1)}`).join(' '));
+    } else {
+      f.trail.setAttribute('points', '');
+    }
+  }
+
+  function drawFields(lIn, rIn, now) {
+    drawField('left', lIn, lSt.trail);
+    drawField('right', rIn, rSt.trail);
+
+    const isT9 = wheelMode === 't9';
+    const lOn = lSt.active;
+    const lKey = lSt.key;
+    const isKey1 = isT9 && lOn && lKey === 1;
+    const lReady = isKey1 && lSt.ready;
+    dom.leftField.classList.toggle('is-active', lOn);
+    dom.leftField.classList.toggle('is-dwell', lReady);
+    dom.leftField.classList.toggle('is-dragging', pointerState.left.active);
+    dom.rightField.classList.toggle('is-active', rSt.active);
+    dom.rightField.classList.toggle('is-dragging', pointerState.right.active);
+    dom.rightField.classList.toggle('is-disabled', !isT9);
+
+    const activeKey = lOn && lKey != null ? String(lKey) : null;
+    for (const el of leftUI.highlightEls) el.classList.toggle('is-on', activeKey !== null && el.dataset.key === activeKey);
+    for (const [key, el] of leftUI.labels) el.classList.toggle('is-active', activeKey !== null && key === activeKey);
+
+    // 只有 1 号位显示并累计长按进度；2–9 和子轮盘的进度表保持禁用。
+    const elapsed = isKey1 ? (lReady ? cfg.dwellMs : clamp(now - lSt.dwellStart, 0, cfg.dwellMs)) : 0;
+    const progress = isKey1 ? elapsed / cfg.dwellMs : 0;
+    dom.leftDwellMeter.classList.toggle('is-disabled', !isKey1);
+    dom.leftField.classList.toggle('is-dwelling', isKey1 && elapsed > 0);
+    dom.leftDwellValue.textContent = isKey1 ? `${(elapsed / 1000).toFixed(1)} / ${formatDwellSeconds()}s` : '—';
+    dom.leftDwellFill.style.width = `${(progress * 100).toFixed(1)}%`;
+    if (leftUI.dwellArc) leftUI.dwellArc.style.strokeDashoffset = String(100 - progress * 100);
+
+    for (const [key, cell] of ui.t9Cells) {
+      const active = isT9 && lOn && lKey === key;
+      cell.classList.toggle('is-active', active);
+      cell.classList.toggle('is-dwell', active && lReady);
+      if (active) cell.style.setProperty('--dwell-progress', progress.toFixed(3));
+      else cell.style.removeProperty('--dwell-progress');
+    }
+
+    const rId = rSt.active && isT9 ? rSt.idx : -1;
+    for (let i = 0; i < rightUI.sectorEls.length; i += 1) rightUI.sectorEls[i].classList.toggle('is-on', i === rId);
+    for (let i = 0; i < rightUI.labelEls.length; i += 1) rightUI.labelEls[i].classList.toggle('is-active', i === rId);
+    for (let i = 0; i < ui.candEls.length; i += 1) ui.candEls[i].classList.toggle('is-active', i === rId);
+  }
+
+  function tick(now) {
+    frame = requestAnimationFrame(tick);
+    if (host?.panel?.visible === false) {
+      clearKeyboard();
+      suspendStickGestures();
+      return;
+    }
+
+    pollPads();
+
+    const lIn = readInput('left');
+    const rIn = readInput('right');
+
+    stepLeft(lIn, now);
+    stepPadButtons();
+    stepRight(rIn);
+
+    drawFields(lIn, rIn, now);
+    updateReadouts(lIn, rIn);
+    syncPanelsIfNeeded();
+
+    if (dom.settingsDialog.open) updateAxisMonitor();
+  }
+
+  /* ============================================================
+     18. Event wiring
+     ============================================================ */
+  function fallbackCopyText(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    // 放进 dialog 内，避免 modal 模式下 body 被 inert 后选区失效。
+    (dom.settingsDialog.open ? dom.settingsDialog : body).append(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+    ta.remove();
+    return ok;
+  }
+
+  function copyPadAxes() {
+    const pad = getSelectedPad();
+    if (!pad) {
+      showToast('没有可用手柄', '请先连接并唤醒手柄，再复制轴数据', 'warn');
+      return;
+    }
+    const payload = {
+      id: pad.id,
+      index: pad.index,
+      mapping: pad.mapping,
+      axes: Array.from(pad.axes || []).map((value) => Number(Number(value).toFixed(3))),
+      buttons: pad.buttons ? pad.buttons.length : 0,
+      timestamp: pad.timestamp ?? null,
+    };
+    const text = JSON.stringify(payload, null, 2);
+    const done = (ok) => showToast(
+      ok ? '已复制手柄轴数据' : '复制失败',
+      ok ? '把内容贴给我即可定位轴映射 / 量程问题' : '请打开控制台查看 navigator.getGamepads()',
+      ok ? 'info' : 'warn',
+    );
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => done(true)).catch(() => done(fallbackCopyText(text)));
+    } else {
+      done(fallbackCopyText(text));
+    }
+  }
+
+  function bindEvents() {
+    transfer.addEventListener('click', async () => {
+      const text = state.output;
+      if (!text || transfer.disabled) return;
+      transfer.disabled = true;
+      try {
+        if (host) {
+          await host.kb.act({ kind: 'text', text });
+          if (state.output.startsWith(text)) state.output = state.output.slice(text.length);
+          renderOutput();
+          showToast('已写入 FoxPanel 输入框', '文字尚未发送');
+        } else {
+          try { await navigator.clipboard.writeText(text); }
+          catch { if (!fallbackCopyText(text)) throw new Error('copy'); }
+          showToast('文本已复制');
+        }
+      } catch {
+        showToast(host ? '写入失败，请检查键盘服务' : '复制失败，请手动复制', '', 'warn');
+      } finally {
+        transfer.disabled = !state.output;
+      }
+    });
+    // audio unlock: capture phase, before click handlers
+    events.addEventListener('pointerdown', () => {
+      gestureAudioWasReady = audioIsRunning();
+      primeAudio();
+    }, { capture: true, signal });
+    events.addEventListener('keydown', (ev) => {
+      if (ev.repeat) return;
+      gestureAudioWasReady = audioIsRunning();
+      primeAudio();
+    }, { capture: true, signal });
+
+    dom.soundBtn.addEventListener('click', () => {
+      if (!audioState.enabled) {
+        audioState.enabled = true;
+        primeAudio();
+      } else if (!gestureAudioWasReady) {
+        // 第一次与页面交互正好落在提示音按钮上：视为“启用提示音”，而不是立刻关掉。
+        primeAudio();
+      } else {
+        audioState.enabled = false;
+      }
+      syncSoundUI();
+    });
+
+    dom.fullscreenBtn.addEventListener('click', async () => {
+      try {
+        if (!document.fullscreenElement) await (scope.host || document.documentElement).requestFullscreen();
+        else await document.exitFullscreen();
+      } catch (err) {
+        showToast('无法切换全屏', '当前环境不允许全屏，或操作被浏览器拦截', 'warn');
+      }
+    });
+    document.addEventListener('fullscreenchange', () => {
+      const on = !!document.fullscreenElement;
+      dom.fullscreenBtn.classList.toggle('is-on', on);
+      dom.fullscreenBtn.setAttribute('aria-pressed', String(on));
+      dom.fullscreenLabel.textContent = on ? '退出全屏' : '全屏';
+      dom.fullscreenBtn.title = on ? '退出全屏（Esc）' : '全屏演示';
+    }, { signal });
+
+    dom.settingsBtn.addEventListener('click', openSettings);
+    dom.padPill.addEventListener('click', openSettings);
+    dom.closeDialogBtn.addEventListener('click', () => dom.settingsDialog.close());
+    dom.settingsDialog.addEventListener('click', (ev) => {
+      if (ev.target === dom.settingsDialog) dom.settingsDialog.close();
+    });
+    dom.settingsDialog.addEventListener('close', () => {
+      body.classList.remove('dialog-open');
+    });
+
+    dom.resetBtn.addEventListener('click', () => resetDemo());
+
+    dom.deviceList.addEventListener('change', (ev) => {
+      const target = ev.target;
+      if (!target || target.name !== 'padChoice') return;
+      const index = Number(target.value);
+      if (!Number.isInteger(index) || !padsMeta.list.some((pad) => pad.index === index)) return;
+      padsMeta.selectedIndex = index;
+      padsMeta.pollSig = null;
+      pollPads({ force: true, focusSelected: true });
+      updateSupportNote();
+    });
+
+    dom.rescanBtn.addEventListener('click', () => {
+      padsMeta.pollSig = null;
+      pollPads({ force: true });
+      updateSupportNote();
+      showToast('已重新扫描', padsMeta.list.length ? `检测到 ${padsMeta.list.length} 个手柄` : '仍未检测到手柄，请按一下手柄按键唤醒', padsMeta.list.length ? 'info' : 'warn');
+    });
+
+    dom.copyAxesBtn.addEventListener('click', copyPadAxes);
+
+    for (const [key, select] of Object.entries(axisSelects)) {
+      select.addEventListener('change', () => {
+        const value = Number(select.value);
+        if (Number.isInteger(value) && value >= 0) {
+          axisMap[key] = value;
+          lastAxisUI = 0;
+        }
+      });
+    }
+    dom.autoAxisBtn.addEventListener('click', () => {
+      axisMap.lx = 0; axisMap.ly = 1; axisMap.rx = 2; axisMap.ry = 3;
+      syncAxisSelectOptions();
+      showToast('轴映射已恢复标准布局', '左 X0 / Y1 · 右 X2 / Y3', 'info');
+    });
+
+    if (dom.swapControl) {
+      for (const btn of dom.swapControl.querySelectorAll('[data-swap]')) {
+        btn.addEventListener('click', () => {
+          const next = btn.dataset.swap === '1';
+          if (next === swapSticks) return;
+          swapSticks = next;
+          // 交换后旧手势指向的操作已经变了：取消两只摇杆当前选择，要求先回中。
+          suspendStickGestures();
+          syncOptionUI();
+          lastPanelSig = null;
+          showToast(
+            swapSticks ? '左右摇杆已互换' : '已恢复标准摇杆',
+            swapSticks ? '物理左摇杆 = 选候选；物理右摇杆 = 轮盘。先回中再重新推。' : '物理左摇杆 = 轮盘；物理右摇杆 = 选候选。先回中再重新推。',
+            'info',
+          );
+        });
+      }
+    }
+
+    if (dom.aBackspaceControl) {
+      for (const btn of dom.aBackspaceControl.querySelectorAll('[data-aback]')) {
+        btn.addEventListener('click', () => {
+          const next = btn.dataset.aback === '1';
+          if (next === aBackspaceEnabled) return;
+          aBackspaceEnabled = next;
+          syncOptionUI();
+          showToast(
+            aBackspaceEnabled ? '已开启手柄 A 键退格' : '已关闭手柄 A 键退格',
+            aBackspaceEnabled ? '按一下 A / 主按钮 = 一次退格（有编码先删编码）' : 'A 键不再触发退格；键盘 Backspace 仍可用',
+            'info',
+          );
+        });
+      }
+    }
+
+    const sliderRows = [
+      [dom.deadzoneRange, dom.deadzoneVal, 'deadzone', 2],
+      [dom.outerRange, dom.outerVal, 'outer', 2],
+      [dom.hysteresisRange, dom.hysteresisVal, 'hysteresis', 2],
+      [dom.centerSpeedRange, dom.centerSpeedVal, 'centerReturnSpeed', 1],
+    ];
+    for (const [input, output, key, digits] of sliderRows) {
+      input.addEventListener('input', () => {
+        const value = clamp(Number(input.value), Number(input.min), Number(input.max));
+        cfg[key] = Number(value.toFixed(digits));
+        output.textContent = cfg[key].toFixed(digits);
+        sliderFill(input);
+        // 死区影响内圈起点，外环阈值影响分区几何；回滞和回中速度只影响判定逻辑。
+        if (key === 'outer' || key === 'deadzone') buildLeftField();
+        lastPanelSig = null;
+      });
+    }
+
+    if (dom.dwellControl) {
+      for (const btn of dom.dwellControl.querySelectorAll('[data-dwell]')) {
+        btn.addEventListener('click', () => {
+          const value = Number(btn.dataset.dwell);
+          if (!DWELL_OPTIONS.includes(value)) return;
+          cfg.dwellMs = value;
+          syncDwellControl();
+          lastPanelSig = null;
+          showToast(`1 号位长按阈值：${formatDwellSeconds()} 秒`, '短推回中进符号轮盘；长按满阈值后回中进数字轮盘', 'info');
+        });
+      }
+    }
+
+    dom.resetCfgBtn.addEventListener('click', () => {
+      Object.assign(cfg, CFG_DEFAULTS);
+      syncSliderUI();
+      buildLeftField();
+      lastPanelSig = null;
+      showToast('已恢复默认参数', `死区 0.14 · 外环 0.46 · 回滞 0.04 · 回中阈值 ${cfg.centerReturnSpeed.toFixed(1)} · 长按 ${formatDwellSeconds()}s`, 'info');
+    });
+
+    bindFieldPointer(dom.leftField, 'left');
+    bindFieldPointer(dom.rightField, 'right');
+    events.addEventListener('keydown', onKeyDown, { signal });
+    events.addEventListener('keyup', onKeyUp, { signal });
+
+    // 兜底释放：即使指针在圆盘外抬起、或者 pointer capture 未生效而漏掉 pointerup，
+    // 也不会让 pointerState 卡在某个位置盖住手柄输入。
+    const releasePointerById = (ev) => {
+      for (const side of ['left', 'right']) {
+        const p = pointerState[side];
+        if (p.active && (ev.pointerId === undefined || p.id === ev.pointerId)) {
+          releasePointer(side === 'left' ? dom.leftField : dom.rightField, side);
+        }
+      }
+    };
+    window.addEventListener('pointerup', releasePointerById, { signal });
+    window.addEventListener('pointercancel', releasePointerById, { signal });
+
+    const releaseTransientInputs = () => {
+      clearKeyboard();
+      releasePointer(dom.leftField, 'left');
+      releasePointer(dom.rightField, 'right');
+    };
+    window.addEventListener('blur', releaseTransientInputs, { signal });
+    if (host) scope.addEventListener('focusout', ev => {
+      if (!scope.contains(ev.relatedTarget)) clearKeyboard();
+    }, { signal });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) releaseTransientInputs();
+    }, { signal });
+
+    window.addEventListener('gamepadconnected', () => pollPads(), { signal });
+    window.addEventListener('gamepaddisconnected', () => pollPads(), { signal });
+  }
+
+  /* ============================================================
+     19. Public read-only debug / test API
+     ============================================================ */
+  function getSnapshot() {
+    const now = performance.now();
+    const pad = getSelectedPad();
+    return {
+      wheel: wheelMode,
+      wheelName: WHEELS[wheelMode].name,
+      swapSticks,
+      aBackspaceEnabled,
+      centerGuard: { returnSpeed: cfg.centerReturnSpeed, settleSpeed: CENTER_SETTLE_SPEED, lingerMs: CENTER_LINGER_MS },
+      output: state.output,
+      draft: state.draft,
+      candidates: state.candidates.map((item) => ({ word: item.w, pinyin: item.t || item.p, code: item.code })),
+      left: {
+        active: lSt.active,
+        key: lSt.key,
+        ready: lSt.ready,
+        dwellElapsedMs: lSt.active ? Math.round(clamp(now - lSt.dwellStart, 0, cfg.dwellMs)) : 0,
+        lockout: lSt.lockout,
+        passThrough: lSt.passThrough,
+      },
+      right: {
+        active: rSt.active,
+        index: rSt.idx,
+        word: rSt.active && rSt.idx != null && state.candidates[rSt.idx] ? state.candidates[rSt.idx].w : null,
+        lockout: rSt.lockout,
+        cancelReason: rSt.cancelReason,
+      },
+      cfg: { ...cfg, angleHysteresisDeg: ANGLE_HYST },
+      pads: padsMeta.list.map((item) => ({ index: item.index, id: item.id, mapping: item.mapping, axes: item.axes ? item.axes.length : 0 })),
+      selectedPadIndex: padsMeta.selectedIndex,
+      selectedPadName: pad ? shortPadName(pad.id) : null,
+      axisMap: { ...axisMap },
+      log: logEvents.map((item) => item.text),
+    };
+  }
+
+  /* ============================================================
+     20. Boot
+     ============================================================ */
+  function init() {
+    buildBoard();
+    buildLeftField();
+    buildRightFieldBase();
+    syncSliderUI();
+    syncOptionUI();
+    syncAxisSelectOptions();
+    renderOutput();
+    refreshCandidates();
+    syncSoundUI();
+    addLog('系统就绪 · 连接手柄，或使用键鼠模拟输入', 'info');
+    bindEvents();
+    pollPads({ force: true });
+    syncPanelsIfNeeded();
+    frame = requestAnimationFrame(tick);
+    if (host) body.focus({ preventScroll: true });
+
+    events.VRStickIME = Object.freeze({
+      version: '1.2.0',
+      getState: getSnapshot,
+      reset: () => { resetDemo({ toast: false }); return getSnapshot(); },
+    });
+  }
+
+  init();
+  return () => {
+    lifetime.abort();
+    window.cancelAnimationFrame(frame);
+    for (const timer of timers) window.clearTimeout(timer);
+    if (dom.settingsDialog.open) dom.settingsDialog.close();
+    if (audioState.ctx) {
+      audioState.ctx.onstatechange = null;
+      void audioState.ctx.close();
+    }
+    delete events.VRStickIME;
+  };
+}
+mountVRStick(window);
+</script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+{
+  "version": 2,
+  "minimum_required_version": 1,
+  "default_bindings": [
+    {
+      "controller_type": "oculus_touch",
+      "binding_url": "bindings_oculus_touch.json"
+    },
+    {
+      "controller_type": "pico_controller",
+      "binding_url": "bindings_pico_controller.json"
+    },
+    {
+      "controller_type": "knuckles",
+      "binding_url": "bindings_knuckles.json"
+    }
+  ],
+  "actions": [
+    {
+      "name": "/actions/vrstick/in/LeftStick",
+      "requirement": "optional",
+      "type": "vector2"
+    },
+    {
+      "name": "/actions/vrstick/in/RightStick",
+      "requirement": "optional",
+      "type": "vector2"
+    },
+    {
+      "name": "/actions/vrstick/out/Haptic",
+      "requirement": "optional",
+      "type": "vibration"
+    },
+    {
+      "name": "/actions/vrstickleft/in/LeftStick",
+      "requirement": "optional",
+      "type": "vector2"
+    },
+    {
+      "name": "/actions/vrstickleft/out/Haptic",
+      "requirement": "optional",
+      "type": "vibration"
+    },
+    {
+      "name": "/actions/vrstickright/in/RightStick",
+      "requirement": "optional",
+      "type": "vector2"
+    },
+    {
+      "name": "/actions/vrstickright/out/Haptic",
+      "requirement": "optional",
+      "type": "vibration"
+    }
+  ],
+  "action_sets": [
+    {
+      "name": "/actions/vrstick",
+      "usage": "leftright"
+    },
+    {
+      "name": "/actions/vrstickleft",
+      "usage": "leftright"
+    },
+    {
+      "name": "/actions/vrstickright",
+      "usage": "leftright"
+    }
+  ],
+  "localization": [
+    {
+      "language_tag": "zh_cn",
+      "/actions/vrstick": "FoxPanel Ayanoo九键输入法",
+      "/actions/vrstick/in/LeftStick": "左摇杆方向与推幅",
+      "/actions/vrstick/in/RightStick": "右摇杆方向与推幅",
+      "/actions/vrstick/out/Haptic": "输入振动反馈",
+      "/actions/vrstickleft": "FoxPanel Ayanoo九键输入法 · 单左杆",
+      "/actions/vrstickleft/in/LeftStick": "左摇杆方向与推幅",
+      "/actions/vrstickleft/out/Haptic": "输入振动反馈",
+      "/actions/vrstickright": "FoxPanel Ayanoo九键输入法 · 单右杆",
+      "/actions/vrstickright/in/RightStick": "右摇杆方向与推幅",
+      "/actions/vrstickright/out/Haptic": "输入振动反馈"
+    },
+    {
+      "language_tag": "en_us",
+      "/actions/vrstick": "FoxPanel Ayanoo T9 IME",
+      "/actions/vrstick/in/LeftStick": "Left stick direction and magnitude",
+      "/actions/vrstick/in/RightStick": "Right stick direction and magnitude",
+      "/actions/vrstick/out/Haptic": "Typing feedback",
+      "/actions/vrstickleft": "FoxPanel Ayanoo T9 IME · left stick only",
+      "/actions/vrstickleft/in/LeftStick": "Left stick direction and magnitude",
+      "/actions/vrstickleft/out/Haptic": "Typing feedback",
+      "/actions/vrstickright": "FoxPanel Ayanoo T9 IME · right stick only",
+      "/actions/vrstickright/in/RightStick": "Right stick direction and magnitude",
+      "/actions/vrstickright/out/Haptic": "Typing feedback"
+    }
+  ]
+}

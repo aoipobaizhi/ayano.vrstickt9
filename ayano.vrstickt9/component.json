@@ -1,0 +1,610 @@
+{
+  "id": "ayano.vrstickt9",
+  "name": {
+    "zh-Hans": "Ayanoo九键输入法",
+    "en": "Ayanoo T9 IME"
+  },
+  "description": {
+    "zh-Hans": "拨动摇杆，回中输入拼音。选好词后，按右扳机上屏。长按 B 打开快捷设置。交换 AB 和 XY 后，改为长按 Y。修改本页设置后，点右上角的 ✓ 保存。",
+    "en": "Type Pinyin with a thumbstick. Choose a word with the other stick or the face buttons in single-wheel mode, then press the right trigger to confirm."
+  },
+  "version": "1.0.1",
+  "author": "aoipobaizhi",
+  "license": "MIT",
+  "sdk": "^0.5.0-beta.1",
+  "provides": {
+    "vrstickt9-hud": {}
+  },
+  "requires": {
+    "vrstickt9-hud": {
+      "optional": true
+    },
+    "keyboard": {},
+    "t9-keys": {},
+    "panels": {
+      "optional": true
+    }
+  },
+  "main": "main.js",
+  "icon": "icon.svg",
+  "panel": {
+    "page": "panel.js",
+    "width": 1000,
+    "height": 800,
+    "meters": 0.672,
+    "fps": 60,
+    "focusable": false,
+    "pieces": [
+      {
+        "rect": [
+          0,
+          0,
+          462,
+          792
+        ],
+        "anchor": "head",
+        "at": [
+          0,
+          -0.06,
+          -0.74
+        ],
+        "meters": 0.672
+      },
+      { "rect": [562, 0, 336, 396], "anchor": "left", "at": [0, 0.085, -0.035], "meters": 0.2184 },
+      { "rect": [562, 404, 336, 396], "anchor": "right", "at": [0, 0.085, -0.035], "meters": 0.2184 }
+    ]
+  },
+  "config": {
+    "type": "intersect",
+    "list": [
+      {
+        "type": "object",
+        "meta": {
+          "description": "输入与显示"
+        },
+        "dict": {
+          "followHands": {
+            "type": "boolean",
+            "meta": {
+              "description": "轮盘跟随手柄",
+              "hint": "双轮盘分别跟随左右手，单轮盘跟随打字的手。",
+              "default": true
+            }
+          },
+          "swapSticks": {
+            "type": "boolean",
+            "meta": {
+              "description": "右手打字",
+              "hint": "开启后使用右摇杆打字，关闭后使用左摇杆。双轮盘模式下，另一只摇杆负责选词、输入符号等。",
+              "default": true
+            }
+          },
+          "swapButtons": {
+            "type": "boolean",
+            "meta": {
+              "description": "交换 AB 和 XY",
+              "hint": "开启后，XY 与 AB 的功能对调。",
+              "default": false
+            }
+          },
+          "candidateBar": {
+            "type": "boolean",
+            "meta": {
+              "description": "单轮盘模式",
+              "hint": "只保留一个打字轮盘。",
+              "default": false
+            }
+          },
+          "showCandidateList": {
+            "type": "boolean",
+            "meta": {
+              "description": "显示整页候选词",
+              "hint": "单轮盘模式，此设置项无效。",
+              "default": true,
+              "visible": {
+                "candidateBar": false
+              }
+            }
+          },
+          "customSymbols": {
+            "type": "boolean",
+            "meta": {
+              "description": "自定义两层符号",
+              "hint": "可自由更改符号和固定文本。",
+              "default": true
+            }
+          },
+          "showKeyGuide": {
+            "type": "boolean",
+            "meta": {
+              "description": "显示按键提示",
+              "hint": "在轮盘下方显示按键图标提示。",
+              "default": false
+            }
+          },
+          "performanceMode": {
+            "type": "boolean",
+            "meta": {
+              "description": "性能模式",
+              "hint": "普通模式上限为 60 FPS。开启后降低分辨率，帧率上限调至 45 FPS。",
+              "default": false
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "meta": {
+          "description": "语音与发送"
+        },
+        "dict": {
+          "dualGripSend": {
+            "type": "boolean",
+            "meta": {
+              "description": "双握把确认发送",
+              "hint": "启用后，语音键将关闭。只有同时按下两侧握把，才会发送。",
+              "default": false
+            }
+          },
+          "rightHoldSend": {
+            "type": "boolean",
+            "meta": {
+              "default": false,
+              "description": "握把长按发送",
+              "hint": "为发送提供确认时长。关闭后立即发送。",
+              "visible": {
+                "dualGripSend": false
+              }
+            }
+          },
+          "instantSend": {
+            "type": "boolean",
+            "meta": {
+              "description": "双握立即发送",
+              "hint": "同时按下两个握把，立即发送。关闭后，需按住两个握把，等进度条满后再松开。",
+              "default": true,
+              "visible": {
+                "dualGripSend": true
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "meta": {
+          "description": "长按与振动"
+        },
+        "dict": {
+          "rightHoldMs": {
+            "type": "number",
+            "meta": {
+              "role": "slider",
+              "min": 300,
+              "max": 2400,
+              "step": 100,
+              "default": 500,
+              "description": "长按右握把发送（毫秒）",
+              "visible": {
+                "dualGripSend": false,
+                "rightHoldSend": true
+              }
+            }
+          },
+          "sendMs": {
+            "type": "number",
+            "meta": {
+              "description": "长按双握把发送（毫秒）",
+              "role": "slider",
+              "min": 800,
+              "max": 2400,
+              "step": 100,
+              "default": 1200,
+              "visible": {
+                "dualGripSend": true,
+                "instantSend": false
+              }
+            }
+          },
+          "modeMs": {
+            "type": "number",
+            "meta": {
+              "description": "长按切换符号层（毫秒）",
+              "role": "slider",
+              "min": 350,
+              "max": 1200,
+              "step": 50,
+              "default": 650
+            }
+          },
+          "copyMs": {
+            "type": "number",
+            "meta": {
+              "description": "长按左扳机复制（毫秒）",
+              "role": "slider",
+              "min": 350,
+              "max": 1500,
+              "step": 50,
+              "default": 650
+            }
+          },
+          "vibration": {
+            "type": "number",
+            "meta": {
+              "description": "手柄振动（%）",
+              "role": "slider",
+              "min": 0,
+              "max": 100,
+              "step": 5,
+              "default": 30
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "meta": {
+          "description": "位置与外观"
+        },
+        "dict": {
+          "size": {
+            "type": "number",
+            "meta": {
+              "description": "面板大小（%）",
+              "role": "slider",
+              "min": 95,
+              "max": 170,
+              "step": 5,
+              "default": 140
+            }
+          },
+          "heightCm": {
+            "type": "number",
+            "meta": {
+              "description": "上下位置（厘米）",
+              "hint": "开启「轮盘跟随手柄」后，输入框和候选框额外下移 3 厘米。",
+              "role": "slider",
+              "min": -20,
+              "max": 8,
+              "step": 1,
+              "default": 8
+            }
+          },
+          "menuHeightCm": {
+            "type": "number",
+            "meta": {
+              "description": "快捷设置高度（厘米）",
+              "hint": "以视线中心为准，正值上移，负值下移。",
+              "role": "slider",
+              "min": -10,
+              "max": 12,
+              "step": 1,
+              "default": 4
+            }
+          },
+          "offsetCm": {
+            "type": "number",
+            "meta": {
+              "description": "左右位置（厘米）",
+              "role": "slider",
+              "min": -6,
+              "max": 6,
+              "step": 1,
+              "default": 0
+            }
+          },
+          "opacity": {
+            "type": "number",
+            "meta": {
+              "description": "底色不透明度（%）",
+              "role": "slider",
+              "min": 80,
+              "max": 100,
+              "step": 1,
+              "default": 94
+            }
+          },
+          "highlightColor": {
+            "type": "union",
+            "list": [
+              {
+                "type": "const",
+                "value": "auto",
+                "meta": {
+                  "description": "跟随主题"
+                }
+              },
+              {
+                "type": "const",
+                "value": "#222827",
+                "meta": {
+                  "description": "炭灰"
+                }
+              },
+              {
+                "type": "const",
+                "value": "#245EAC",
+                "meta": {
+                  "description": "蓝色"
+                }
+              },
+              {
+                "type": "const",
+                "value": "#147463",
+                "meta": {
+                  "description": "青绿"
+                }
+              },
+              {
+                "type": "const",
+                "value": "#7851A1",
+                "meta": {
+                  "description": "紫色"
+                }
+              },
+              {
+                "type": "const",
+                "value": "#FF995C",
+                "meta": {
+                  "description": "橙色"
+                }
+              },
+              {
+                "type": "const",
+                "value": "custom",
+                "meta": {
+                  "description": "自定义"
+                }
+              }
+            ],
+            "meta": {
+              "description": "高亮颜色",
+              "hint": "两侧轮盘共用高亮颜色。跟随主题时，浅色模式使用深灰，深色模式使用浅蓝。手动选色后，保留所选颜色。",
+              "role": "radio",
+              "default": "auto"
+            }
+          },
+          "customHighlight": {
+            "type": "string",
+            "meta": {
+              "description": "自定义高亮颜色",
+              "hint": "填写六位色值，例如 #BDD3E4。格式有误时跟随主题。",
+              "visible": {
+                "highlightColor": "custom"
+              },
+              "default": "#222827"
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "meta": {
+          "description": "5 号键轻推范围"
+        },
+        "dict": {
+          "leftInnerPct": {
+            "type": "number",
+            "meta": {
+              "description": "左摇杆死区（%）",
+              "role": "slider",
+              "min": 18,
+              "max": 40,
+              "step": 1,
+              "default": 20
+            }
+          },
+          "leftOuterPct": {
+            "type": "number",
+            "meta": {
+              "description": "左摇杆 · 进入外圈（%）",
+              "role": "slider",
+              "min": 47,
+              "max": 75,
+              "step": 1,
+              "default": 49
+            }
+          },
+          "rightInnerPct": {
+            "type": "number",
+            "meta": {
+              "description": "右摇杆死区（%）",
+              "role": "slider",
+              "min": 18,
+              "max": 40,
+              "step": 1,
+              "default": 20
+            }
+          },
+          "rightOuterPct": {
+            "type": "number",
+            "meta": {
+              "description": "右摇杆 · 进入外圈（%）",
+              "role": "slider",
+              "min": 47,
+              "max": 75,
+              "step": 1,
+              "default": 70
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "meta": {
+          "description": "第一层符号"
+        },
+        "dict": {
+          "symbol1Slot1": {
+            "type": "string",
+            "meta": {
+              "description": "1 · 上",
+              "default": "，",
+              "visible": {
+                "customSymbols": true
+              }
+            }
+          },
+          "symbol1Slot2": {
+            "type": "string",
+            "meta": {
+              "description": "2 · 右上",
+              "default": "。",
+              "visible": {
+                "customSymbols": true
+              }
+            }
+          },
+          "symbol1Slot3": {
+            "type": "string",
+            "meta": {
+              "description": "3 · 右",
+              "default": "？",
+              "visible": {
+                "customSymbols": true
+              }
+            }
+          },
+          "symbol1Slot4": {
+            "type": "string",
+            "meta": {
+              "description": "4 · 右下",
+              "default": "！",
+              "visible": {
+                "customSymbols": true
+              }
+            }
+          },
+          "symbol1Slot5": {
+            "type": "string",
+            "meta": {
+              "description": "5 · 下",
+              "default": "、",
+              "visible": {
+                "customSymbols": true
+              }
+            }
+          },
+          "symbol1Slot6": {
+            "type": "string",
+            "meta": {
+              "description": "6 · 左下",
+              "default": "…",
+              "visible": {
+                "customSymbols": true
+              }
+            }
+          },
+          "symbol1Slot7": {
+            "type": "string",
+            "meta": {
+              "description": "7 · 左",
+              "default": "~",
+              "visible": {
+                "customSymbols": true
+              }
+            }
+          },
+          "symbol1Slot8": {
+            "type": "string",
+            "meta": {
+              "description": "8 · 左上",
+              "default": "：",
+              "visible": {
+                "customSymbols": true
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "meta": {
+          "description": "第二层符号"
+        },
+        "dict": {
+          "symbol2Slot1": {
+            "type": "string",
+            "meta": {
+              "description": "1 · 上",
+              "default": "\"",
+              "visible": {
+                "customSymbols": true
+              }
+            }
+          },
+          "symbol2Slot2": {
+            "type": "string",
+            "meta": {
+              "description": "2 · 右上",
+              "default": "_",
+              "visible": {
+                "customSymbols": true
+              }
+            }
+          },
+          "symbol2Slot3": {
+            "type": "string",
+            "meta": {
+              "description": "3 · 右",
+              "default": "(",
+              "visible": {
+                "customSymbols": true
+              }
+            }
+          },
+          "symbol2Slot4": {
+            "type": "string",
+            "meta": {
+              "description": "4 · 右下",
+              "default": ")",
+              "visible": {
+                "customSymbols": true
+              }
+            }
+          },
+          "symbol2Slot5": {
+            "type": "string",
+            "meta": {
+              "description": "5 · 下",
+              "default": ">_<",
+              "visible": {
+                "customSymbols": true
+              }
+            }
+          },
+          "symbol2Slot6": {
+            "type": "string",
+            "meta": {
+              "description": "6 · 左下",
+              "default": "^_^",
+              "visible": {
+                "customSymbols": true
+              }
+            }
+          },
+          "symbol2Slot7": {
+            "type": "string",
+            "meta": {
+              "description": "7 · 左",
+              "default": ".",
+              "visible": {
+                "customSymbols": true
+              }
+            }
+          },
+          "symbol2Slot8": {
+            "type": "string",
+            "meta": {
+              "description": "8 · 左上",
+              "default": "——",
+              "visible": {
+                "customSymbols": true
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

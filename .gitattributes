@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# Preserve the original component and preview inputs byte for byte.
+ayano.vrstickt9/** -text whitespace=cr-at-eol

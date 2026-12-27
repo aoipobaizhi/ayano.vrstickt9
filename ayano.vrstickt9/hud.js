@@ -1,0 +1,829 @@
+// 头显与双手共用一张纹理。只渲染视图模型，不订阅输入，也不创建动画循环。
+const FONT = '"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif';
+const LABEL_SIZE = 28;
+const CANDIDATE_SIZE = 32;
+const DIGIT_SIZE = 49;
+const OUTER = 199, HUB = 62;
+// 全角标点的字面偏在字框一侧，轮盘中按可见笔画对齐。单位为 em。
+const MARK_OFFSETS = {
+  '，': [.27, -.32], '。': [.29, -.30], '、': [.28, -.29],
+  '：': [.24, 0], '？': [.12, 0], '！': [.11, 0], '；': [.24, 0],
+  '“': [-.20, .28], '”': [.20, .28], '（': [-.22, 0], '）': [.22, 0],
+  '《': [-.17, 0], '》': [.17, 0]
+};
+const GROUPS = { 2: 'ABC', 3: 'DEF', 4: 'GHI', 5: 'JKL', 6: 'MNO', 7: 'PQRS', 8: 'TUV', 9: 'WXYZ' };
+const MODES = { t9: '九宫格', digits: '数字', symbols: '符号', symbols2: '符号 2' };
+const segmenter = new Intl.Segmenter('zh', { granularity: 'grapheme' });
+const chars = value => Array.from(segmenter.segment(value), part => part.segment);
+const polar = (r, i) => {
+  const a = Math.PI * i / 4;
+  return [r * Math.sin(a), -r * Math.cos(a)].map(x => +x.toFixed(2));
+};
+
+// 选区在相邻方向的中线之间，内边缘与轮心相接。
+function wedge(i) {
+  const a = i - .5, b = i + .5;
+  return `M${polar(OUTER,a)} A${OUTER} ${OUTER} 0 0 1 ${polar(OUTER,b)}
+    L${polar(HUB,b)} A${HUB} ${HUB} 0 0 0 ${polar(HUB,a)} Z`;
+}
+
+// 八个方向都按实体摇杆的角度排布。两手互换时仅平移圆盘。
+function wheel(x, kind) {
+  const cells = Array.from({ length: 8 }, (_, i) => {
+    const [cx, cy] = polar(133, i);
+    return `<g class="sector">
+      <path class="tick" d="M${polar(187,i+.5)} L${polar(177,i+.5)}" stroke-opacity=".3" stroke-width="2"/>
+      <path class="wedge" d="${wedge(i)}"/>
+      <g transform="translate(${cx} ${cy})">
+        <text class="value"></text><text class="sub" y="24"></text>
+        <circle class="dot" r="4.5"/>
+      </g>
+    </g>`;
+  });
+  return `<g class="wheel ${kind}" transform="translate(${x} 438) scale(.9)">
+    <circle r="${OUTER}" class="frost"/>
+    ${cells.join('')}
+    <g class="hub">
+      <circle r="${HUB}" class="core"/>
+      <circle class="layer-timer" r="${HUB}" transform="rotate(-90)" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/>
+      <text class="value"></text><text class="sub" y="24"></text>
+    </g>
+  </g>`;
+}
+
+// 圆形面键和动作图标只用黑白。扳机和侧握在同一个手柄轮廓上标出按压部位。
+const FACES = {
+  L:'M-5-9V9H6',
+  A:'M-8 9 0-10 8 9 M-5 3H5',
+  B:'M-6 10V-10H1C10-10 10 0 1 0H-6M1 0C11 0 10 10 1 10H-6',
+  X:'M-7-9 7 9M-7 9 7-9',
+  Y:'M-8-9 0 1 8-9M0 1V10'
+};
+// 左手提示和输入框共用同一个麦克风轮廓。底部灰底表示按下，输入框的蓝底表示正在听写。
+const MIC = 'M-5.8-8.2a5.8 5.8 0 0 1 11.6 0v5.4a5.8 5.8 0 0 1-11.6 0Z M-11-3v1a11 11 0 0 0 22 0v-1 M0 9v5 M-5 14h10';
+const ACTIONS = {
+  '语音':MIC,
+  '左移':'M12 0H-11M-2-9-11 0-2 9',
+  '右移':'M-12 0H11M2-9 11 0 2 9',
+  '上一词':'M5-10-5 0 5 10',
+  '下一词':'M-5-10 5 0-5 10',
+  '上页':'M-11-10V10M8-10-2 0 8 10',
+  '下页':'M11-10V10M-8-10 2 0-8 10',
+  '退格':'M-14 0-5-10H11Q14-10 14-7V7Q14 10 11 10H-5ZM-2-4 6 4M6-4-2 4',
+  '取消':'M-9-9 9 9M9-9-9 9',
+  '返回':'M-3-10-13-1-3 8M-13-1H4Q13-1 13 9',
+  '确认':'M-12-1-4 7 12-9',
+  '空格':'M-13-5V6H13V-5',
+  '数字':'M-3-12-7 12M7-12 3 12M-11-5H12M-12 5H11',
+  '复制':'M-4-5H11V12H-4ZM-11 5V-12H4',
+  '双握':'M-14-6-8 0-14 6M14-6 8 0 14 6M-3-10V10M3-10V10',
+  '发送':'M-13-1 13-12 3 13-2 4-13-1ZM-2 4 13-12',
+  '长按':'M-13-3 10-12 2 10-3 2-13-3ZM-3 2 10-12M14 2A15 15 0 0 1-12 8',
+  '5':'M7-10H-6L-7 0C-4-2 6-5 7 3S-3 13-8 8',
+  '9':'M7-4A7 7 0 1 1-7-4 7 7 0 1 1 7-4L-1 11',
+  '0':'M0-11C-10-11-10 11 0 11S10-11 0-11Z'
+};
+function capIcon(key, hand) {
+  if (FACES[key]) {
+    return `<circle class="face" r="15.5"/><path class="glyph" transform="scale(.7)" d="${FACES[key]}"/>`;
+  }
+  const grip = key === 'grip';
+  return `<g transform="scale(${hand==='left'?-.86:.86} .86)">
+    <path d="M-5-14Q4-19 10-11L9-5 6-1 5 12Q4 16 0 16H-4Q-8 16-8 12L-7-2-12-7Q-14-12-5-14Z"
+      class="device-shell" stroke-linejoin="round"/>
+    <path fill="currentColor" d="${grip?'M-9 0Q-1-2-2 5L-3 11Q-3 14-8 13L-10 11Z':'M-12-7Q-11-14 3-13L1-7Q0-2-7-3Z'}"/>
+  </g>`;
+}
+// 固定和跟手布局都以轮心为基准。每组按键和动作用同一个中心排版。
+const GUIDE_DROP = 227;
+const SINGLE_Y = 427, SINGLE_SCALE = .85;
+const ROW_STEP = 56;
+const rowDrop = i => 205 + i * ROW_STEP;
+function keyGuide() {
+  const side = (hand, x, labels) => {
+    const cap = (key, name, center) => `<g data-key="${hand}-${key}" transform="translate(${center-17} 0)">
+      <rect class="press-mark" x="-21" y="-21" width="76" height="42" rx="21"/>
+      ${capIcon(name,hand)}
+      <g class="action" transform="translate(34 0) scale(.85)"><title></title><path/></g>
+    </g>`;
+    return `<g data-hand="${hand}" transform="translate(${x} ${438+GUIDE_DROP})">
+      <rect class="frost" x="-178" y="-28" width="356" height="56" rx="28"/>
+      ${hand === 'left' ? `<path class="guide-divider" d="M-155 ${ROW_STEP/2}H155" aria-hidden="true"/>` : ''}
+      ${cap('low',labels[0],-129)}
+      ${cap('high',labels[1],-43)}
+      ${cap('trigger','trigger',43)}
+      ${cap('grip','grip',129)}
+    </g>`;
+  };
+  return `<g class="key-guide">
+    ${side('left',204,'XY')}
+    ${side('right',596,'AB')}
+    <g id="voice-key" aria-label="语音输入" transform="translate(736 60)">
+      <rect class="cap" x="-31" width="62" y="-31" height="62" rx="31"/>
+      <path class="mic" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" d="${MIC}"/>
+      <text y="-1" font-size="21">识别中</text>
+    </g>
+  </g>`;
+}
+
+// 摇杆聚焦与开关状态分开表示，选中时也能看清开关位置。
+function quickSettings() {
+  const rows = [
+    ['显示输入状态', 'M-11 -12h22a4 4 0 0 1 4 4V6a4 4 0 0 1-4 4H-2l-8 6v-6h-1a4 4 0 0 1-4-4V-8a4 4 0 0 1 4-4Z M-7-1h.5 M0-1h.5 M7-1h.5'],
+    ['自动送出', 'M-14-1 14-14 3 15-2 4-14-1Z M-2 4 14-14'],
+    ['深色模式', 'M14 4A15 15 0 0 1-5-14 15 15 0 1 0 14 4Z'],
+    ['按键提示', 'M-13-10H13Q17-10 17-6V6Q17 10 13 10H-13Q-17 10-17 6V-6Q-17-10-13-10Z M-10-3h.6M-3-3h.6M4-3h.6M10-3h.6M-6 4H6'],
+    ['单轮盘模式', 'M0-16a16 16 0 1 1 0 32 16 16 0 1 1 0-32 M0-5a5 5 0 1 1 0 10 5 5 0 1 1 0-10 M0-16v5 M16 0h-5 M0 16v-5 M-16 0h5'],
+    ['性能模式', 'M-14 10a17 17 0 1 1 28 0H-14Z M-10 1l-2-1 M0-8v-3 M10 1l2-1 M-1 4l8-10 M2 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z']
+  ];
+  return `<g id="quick" aria-label="快捷设置" style="display:none">
+    <rect class="frost" x="-304" y="-292" width="608" height="584" rx="36"/>
+    <text class="quick-title" y="-246">快捷设置</text>
+    <g id="quick-close" role="button" aria-label="关闭快捷设置" transform="translate(257 -246)">
+      <rect x="-35" y="-35" width="70" height="70" fill="none"/>
+      <path d="M-10 -10L10 10M-10 10L10 -10"/>
+    </g>
+    ${rows.map(([title,icon], i) => `<g class="quick-row" data-quick-index="${i}" transform="translate(0 ${i*70-174})"
+        role="switch" aria-label="${title}">
+      <rect class="quick-focus" x="-276" y="-32" width="552" height="64" rx="19"/>
+      <path class="quick-icon" transform="translate(-235 0) scale(.87)" d="${icon}"/>
+      <text x="-196" y="-1">${title}</text>
+      <rect class="switch-track" x="178" y="-19" width="74" height="38" rx="19"/>
+      <g class="switch-knob"><circle cx="197" r="14" fill="#fff"/></g>
+    </g>`).join('')}
+    <g id="quick-confirm" transform="translate(0 237)">
+      <rect x="-276" y="-24" width="552" height="48" rx="15"/>
+      <g transform="translate(-231 0)" class="quick-icon">
+        <path d="M-2-12Q0-16 2-12L15 9Q17 13 12 13H-12Q-17 13-15 9Z M0-4v6 M0 7v.5"/>
+      </g>
+      <text x="13" y="-1">对方可预览输入框内容。再按一次开启</text>
+    </g>
+    <text id="quick-note"></text>
+    <g id="quick-guide"><title></title>
+      <g transform="translate(-135 0)">${capIcon('L')}
+        <path class="action" transform="translate(34 0) scale(.85)" d="M-7-5 0-12 7-5M0-12V12M-7 5 0 12 7 5"/>
+      </g>
+      <g transform="translate(-17 0)">${capIcon('A')}
+        <path class="action" transform="translate(34 0) scale(.85)" d="${ACTIONS['确认']}"/>
+      </g>
+      <g transform="translate(101 0)">
+        <g class="normal-exit">${capIcon('B')}</g>
+        <g class="swapped-exit">${capIcon('Y')}</g>
+        <path class="action" transform="translate(34 0) scale(.85)" d="${ACTIONS['取消']}"/>
+      </g>
+    </g>
+  </g>`;
+}
+
+function renderQuick(byId, dark, quick, swapButtons) {
+  const menu = byId('quick');
+  byId('quick-close').classList.toggle('aimed',!!quick.close);
+  const states = [quick.showTyping, quick.autoSend, dark, quick.showKeyGuide !== false, quick.candidateBar, quick.performanceMode];
+  menu.querySelectorAll('.quick-row').forEach((row,i) => {
+    row.classList.toggle('selected', !quick.close && quick.index === i);
+    row.classList.toggle('on', !!states[i]);
+    row.setAttribute('aria-checked', String(!!states[i]));
+  });
+  // 菜单中心始终位于纹理中心。提示出现时向上下等量扩展，不移动已聚焦的行。
+  const note = !quick.confirm && typeof quick.note === 'string' ? quick.note.trim() : '';
+  const expanded = !!(quick.confirm || note);
+  const footer = expanded ? 282 : 250;
+  const back = menu.querySelector('.frost');
+  menu.setAttribute('transform','translate(400 358)');
+  back.setAttribute('y',expanded ? -320 : -292);
+  back.setAttribute('height',expanded ? 640 : 584);
+  byId('quick-confirm').style.display = quick.confirm ? '' : 'none';
+  const message = byId('quick-note');
+  message.setAttribute('y',237);
+  fit(message, note, 536, 23);
+  const guide = byId('quick-guide');
+  guide.setAttribute('transform', `translate(0 ${footer})`);
+  guide.classList.toggle('swapped',!!swapButtons);
+  setText(guide.querySelector('title'), quick.guide ?? `L摇杆  ↑↓      A 确定      ${swapButtons ? 'Y' : 'B'}退出`);
+}
+
+const isSymbols = mode => mode === 'symbols' || mode === 'symbols2';
+const isAux = vm => vm.auxMode === 'digits' || isSymbols(vm.auxMode);
+// 左上角显示回中后要切换到的模式，辅助盘轮心仍显示当前模式。
+const modeKey = vm => isSymbols(vm.auxMode) ? MODES.digits : MODES.symbols;
+const composing = vm => !!vm.composition || (!isAux(vm) && vm.right.length > 0);
+
+function guideLabels(scope, vm) {
+  const hasCode = composing(vm);
+  const select = vm.candidateBar ? ['上一词','下一词'] : ['上页','下页'];
+  const nav = vm.mode === 'digits' || vm.auxMode === 'digits' ? ['9','0'] :
+    hasCode ? select : ['左移','右移'];
+  const edit = ['退格','取消'];
+  const left = vm.swapButtons ? edit : nav;
+  const right = vm.swapButtons ? nav : edit;
+  const labels = {
+    'left-low':left[0], 'left-high':left[1], 'right-low':right[0], 'right-high':right[1],
+    'left-trigger':vm.copyNote ? '复制' : vm.mode === 't9' ? '5' : '返回',
+    'right-trigger':hasCode ? '确认' : isSymbols(vm.mode) ? '数字' : '空格',
+    'left-grip':vm.splitGrips ? '语音' : '双握',
+    'right-grip':vm.instantSend ? '发送' : '长按'
+  };
+  scope.querySelectorAll('.key-guide [data-hand] [data-key]').forEach(node => {
+    const action = node.querySelector('.action');
+    const label = labels[node.dataset.key];
+    setText(action.querySelector('title'),label);
+    action.querySelector('path').setAttribute('d',ACTIONS[label] ?? '');
+  });
+  scope.querySelector('.key-guide').classList.toggle('split', !!vm.splitGrips);
+}
+
+// 正文始终不透明，用户文字只经 textContent 写入。
+// 平面降级与空间层共用同一份图形和排版。
+const bubbleContent = (title = '') => `
+    <circle r="52"/>
+    <text class="layer-action" y="-15">松开进入</text>
+    <text class="layer-name" y="13">${title}</text>`;
+const BUBBLE_STYLE = `
+  .symbol-bubble { fill:var(--pick); stroke:var(--pick-edge); stroke-width:1.5; }
+  .symbol-bubble text { fill:var(--pick-text); stroke:none; font-size:19px; }
+  .symbol-bubble .layer-action { opacity:.88; }
+  .symbol-bubble .layer-name { font-size:25px; font-weight:600; }`;
+
+const TEMPLATE = `
+<style>
+  svg {
+    display:block; width:100%; height:100%; overflow:hidden; pointer-events:none; fill:currentColor;
+    color:#000; --muted:#505050; --number:#707070;
+    --panel:#e0e1e2; --keys:#f7f7f8; --core:#c5c8cb; --menu:#e0e1e2;
+    --field-top:#fff; --field-bottom:#ededed; --field-edge:.88; --field-glow:rgba(255,255,255,.52);
+    --mark:#79b4ff; --marked-text:#183e76; --caret:#333;
+    --switch-on:#444; --switch-off:#aaa;
+  }
+  svg.dark {
+    color:#f6f6f6; --muted:#d4d4d4; --number:#d4d4d4;
+    --panel:#333; --keys:#606060; --core:#3d3d3d; --menu:#222;
+    --field-top:#414141; --field-bottom:#2c2c2c; --field-edge:.28; --field-glow:rgba(255,255,255,.24);
+    --mark:#70b0ff; --marked-text:#ecf5ff; --caret:#f6f6f6;
+    --switch-on:#808080; --switch-off:#444;
+  }
+  text { font-family:${FONT}; font-weight:500; dominant-baseline:central; text-anchor:middle; white-space:pre; }
+  .key-guide [data-hand], #quick-guide { --ink:#252525; --paper:#fff; color:var(--ink); }
+  .dark .key-guide [data-hand], .dark #quick-guide { --ink:#f3f3f3; --paper:#191919; }
+  .guide-divider { stroke:currentColor; stroke-width:1.35; stroke-opacity:.16; stroke-linecap:round; }
+  .key-guide:not(.stacked) .guide-divider, .key-guide.stacked [data-hand="right"] > .frost { display:none; }
+  .face { fill:currentColor; }
+  .action, .glyph { fill:none; stroke:currentColor; stroke-width:3.2; stroke-linecap:round; stroke-linejoin:round; }
+  .glyph { stroke:var(--paper); stroke-width:3.6; }
+  .device-shell { fill:none; stroke:currentColor; stroke-width:2.65; }
+  .press-mark { fill:#909090; fill-opacity:.42; opacity:0; }
+  svg:not(.vr) .press-mark { transition:opacity .12s ease-out; }
+  svg .pressed .press-mark { opacity:1; transition:none; }
+  #quick-guide:not(.swapped) .swapped-exit, #quick-guide.swapped .normal-exit { display:none; }
+  .minimal .key-guide [data-hand],
+  .key-guide:not(.split) #voice-key, #voice-key text, #voice-key[data-phase="processing"] .mic { display:none; }
+  #voice-key .cap { fill:transparent; transition:none; }
+  #voice-key[data-phase="processing"] text { display:inline; }
+  .frost { fill:var(--panel); fill-opacity:var(--opacity); }
+  /* 柔光仅作用于两个底面，避开文字、光标和候选词的高亮。 */
+  #field, #strip > .frost {
+    fill:url(#field-tone); stroke:#fff; stroke-opacity:var(--field-edge); stroke-width:2;
+    filter:drop-shadow(0 0 3px var(--field-glow));
+  }
+  .wheel > .frost { fill:var(--keys); }
+  .core { fill:var(--core); }
+  .wheel .tick { stroke:var(--muted); }
+  .wheel .dot { fill:var(--number); opacity:.72; }
+  .layer-timer { fill:none; stroke:var(--pending); stroke-width:4; }
+  .changing-layer .hub { visibility:hidden; }
+  .entry .pending .core { stroke:var(--pending); stroke-width:5; }
+  .wheel .value { font-weight:500; font-synthesis:none; }
+  .wheel .punctuation, .entry .hub .return { font-family:"Microsoft YaHei UI",sans-serif; font-weight:400; }
+  .sub { fill:var(--muted); font-size:23px; font-weight:500; letter-spacing:.7px; }
+  .dot, .wedge { display:none; }
+  .empty .dot, .active .wedge { display:inline; }
+  .wedge, .active .core { fill:var(--pick); }
+  .wedge, .active .core, #strip .current .hit { stroke:var(--pick-edge); stroke-width:2; }
+  .entry .sub { font-size:20px; font-weight:500; }
+  .entry .sector .sub { fill:var(--number); }
+  .wheel .active .value, .wheel .active .sub { fill:var(--pick-text); }
+  #strip .hit { fill:transparent; }
+  #strip .current .hit { fill:var(--candidate); }
+  #strip .current text { fill:var(--candidate-text); }
+  #word-mark, #voice-key[data-phase="listening"] .cap { fill:var(--mark); fill-opacity:.27; }
+  #preedit, #voice-key[data-phase="listening"] .mic { color:var(--marked-text); }
+  #strip path { fill:none; stroke:var(--muted); stroke-width:4; stroke-linecap:round; stroke-linejoin:round; }
+  #draft { text-anchor:start; font-size:49px; }
+  #preedit text { fill:currentColor; }
+  #hint { fill:currentColor; }
+  ${BUBBLE_STYLE}
+  #caret, #hold { fill:var(--caret); }
+  #typing.dimmed { opacity:.26; pointer-events:none; }
+  #typing.dimmed > :not(#editor), #typing.dimmed #hold, #typing.dimmed #caret,
+  .hand-lost { visibility:hidden; }
+  #quick > .frost { fill:var(--menu); fill-opacity:.98; }
+  #quick-close path { fill:none; stroke:currentColor; stroke-width:3.6; stroke-linecap:round; }
+  #quick-close.aimed path { color:var(--caret); transform:scale(1.15); }
+  .quick-title { font-size:33px; font-weight:600; }
+  .quick-row text { font-size:29px; text-anchor:start; fill:currentColor; }
+  .quick-icon { fill:none; stroke:currentColor; stroke-width:2.7; stroke-linecap:round; stroke-linejoin:round; }
+  .quick-focus { fill:transparent; }
+  .quick-row.selected { color:var(--pick-text); }
+  .quick-row.selected .quick-focus { fill:var(--pick); stroke:var(--pick-edge); stroke-width:2; }
+  .switch-track { fill:var(--switch-off); }
+  .quick-row.selected .switch-track { stroke:var(--pick-text); stroke-opacity:.4; stroke-width:1.5; }
+  .quick-row.on .switch-track { fill:var(--switch-on); }
+  .quick-row.on .switch-knob { transform:translateX(36px); }
+
+  #quick-note { fill:var(--muted); font-size:22px; }
+  #quick-guide { fill:var(--muted); font-size:24px; }
+  #quick-confirm { color:#774614; }
+  #quick-confirm rect { fill:#fff0d7; }
+  #quick-confirm text { fill:currentColor; font-size:24px; font-weight:600; }
+  .dark #quick-confirm { color:#ffe1b4; }
+  .dark #quick-confirm rect { fill:#503b29; }
+</style>
+<svg viewBox="0 0 800 716" role="img" aria-label="Ayanoo九键输入法">
+  <defs>
+    <linearGradient id="field-tone" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="var(--field-top)"/><stop offset="1" stop-color="var(--field-bottom)"/>
+    </linearGradient>
+  </defs>
+  <g id="page">
+  <g id="typing">
+  ${wheel(204,'entry')}${wheel(596,'choices')}
+  <g id="editor">
+    <rect id="field" x="8" width="784" y="10" height="100" rx="28" class="frost"/>
+    <text id="draft" x="42" y="59"></text>
+    <rect id="caret" x="42" y="36" width="4" height="48" rx="2"/>
+    <rect id="hold" x="40" y="100" height="5" rx="2.5" width="0"/>
+  </g>
+  <g id="strip" transform="translate(0 52)" aria-label="候选词">
+    <rect class="frost" x="8" y="116" width="784" height="84" rx="23"/>
+    <path id="prev" d="M45 145l-12 12 12 12"/>
+    <path id="next" d="M755 145l12 12-12 12"/>
+    ${Array.from({length:8}, () => `<g class="option"><rect class="hit"/><text></text></g>`).join('')}
+  </g>
+  <g id="preedit">
+    <rect id="preedit-bg" class="frost" y="120" height="55" rx="19"/>
+    <rect id="word-mark" y="128" height="40" rx="12"/>
+    <text id="composition" x="400" y="146"></text>
+    <text id="dictation" x="400" y="146"></text>
+  </g>
+  <g id="status">
+    <rect class="frost" y="129" height="56" rx="21"/>
+    <text id="hint" x="400" y="156"></text>
+  </g>
+  ${keyGuide()}
+  <g id="layer-bubble" class="symbol-bubble" style="display:none">
+    ${bubbleContent()}
+  </g>
+  </g>
+  <g id="menu-plane">${quickSettings()}</g>
+  </g>
+</svg>`;
+
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+function fit(node, text, width, size, minimum = 18) {
+  setText(node, text);
+  node.removeAttribute('textLength');
+  node.style.fontSize = size + 'px';
+  if (!text) return;
+  const length = node.getComputedTextLength();
+  if (length <= width) return;
+  // 轮盘和候选栏通常固定字号，只有真正缩小字号时才需要重新测量。
+  const smaller = Math.max(minimum, Math.floor(size * width / length));
+  if (smaller < size) {
+    node.style.fontSize = smaller + 'px';
+    if (node.getComputedTextLength() <= width) return;
+  }
+  node.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+  node.setAttribute('textLength', width);
+}
+
+// 不省略候选内容。按完整字素均分成行，避免拆开组合字或表情。
+function lines(node, text, y, width, size, count, minimum = 18, step = size + 2) {
+  if (count === 1) {
+    node.replaceChildren();
+    node.setAttribute('y', y);
+    fit(node, text, width, size, minimum);
+    return;
+  }
+  const letters = chars(text);
+  node.removeAttribute('textLength');
+  node.style.fontSize = size + 'px';
+  const parts = Array.from({length:count}, (_, i) => {
+    const span = node.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+    span.setAttribute('x', node.getAttribute('x') ?? 0);
+    span.setAttribute('y', y + (i-(count-1)/2) * step);
+    span.textContent = letters.slice(Math.round(letters.length*i/count), Math.round(letters.length*(i+1)/count)).join('');
+    return span;
+  });
+  node.replaceChildren(...parts);
+  parts.forEach(span => fit(span, span.textContent, width, size, minimum));
+}
+
+function updateWheel(group, vm, entry) {
+  const slots = entry ? vm.left : vm.right;
+  const mode = entry ? vm.mode : vm.auxMode || 'candidates';
+  group.dataset.mode = mode;
+  const t9 = entry && mode === 't9';
+  const keys = mode !== 'candidates';
+  group.querySelectorAll('.sector').forEach((sector, i) => {
+    const label = slots[i] || '';
+    const n = chars(label).length;
+    const word = sector.querySelector('.value');
+    // 长词稍向外排，给内侧较窄的扇区留白。固定字号，避免切换高亮时文字跳动。
+    const rows = keys || n <= 3 ? 1 : n <= 6 ? 2 : 3;
+    const radius = rows === 3 ? 141 : rows === 2 ? 137 : 133;
+    word.parentNode.setAttribute('transform', `translate(${polar(radius, i)})`);
+    sector.classList.toggle('empty', !label);
+    if (keys) {
+      word.replaceChildren();
+      const toggle = t9 && label === '1';
+      const punctuation = isSymbols(mode);
+      word.classList.toggle('punctuation', punctuation || toggle);
+      const size = mode === 'digits' ? DIGIT_SIZE : punctuation ? (n > 2 ? 28 : 38) : LABEL_SIZE;
+      const [dx,dy] = Object.hasOwn(MARK_OFFSETS,label) ? MARK_OFFSETS[label] : [0,0];
+      word.setAttribute('x', dx * size);
+      word.setAttribute('y', t9 ? -10 : -1 + dy * size);
+      const display = toggle ? modeKey(vm) : t9 ? GROUPS[label] : label.trim() ? label : '␣';
+      if (punctuation && n > 3) lines(word, display, -1, 80, size, n > 6 ? 3 : 2, 20, 27);
+      else fit(word, display, 86, size, size);
+    } else {
+      word.classList.remove('punctuation');
+      word.setAttribute('x', 0);
+      const width = rows === 3 ? (i % 4 === 0 ? 76 : 68) : rows === 2 ? 79 : 85;
+      lines(word, label, -1, width, LABEL_SIZE, rows, LABEL_SIZE, rows === 3 ? LABEL_SIZE : LABEL_SIZE+2);
+    }
+    fit(sector.querySelector('.sub'), t9 ? label : '', 77, 20);
+  });
+  if (entry) {
+    updateHub(group, t9 ? GROUPS[5] : vm.center, t9 ? '5' : mode === 'symbols2' ? '符号 2' : '');
+  } else {
+    const title = keys ? '空格' : '选词';
+    const note = keys ? MODES[mode] : (vm.more || vm.page > 1) ? `第 ${vm.page} 页` : '';
+    updateHub(group, title, note);
+  }
+}
+
+function updateHub(group, title, note) {
+  const t9 = group.dataset.mode === 't9';
+  const hub = group.querySelector('.hub');
+  const value = hub.querySelector('.value');
+  value.setAttribute('y', t9 ? -10 : note ? -11 : -1);
+  value.classList.toggle('return', title === '返回');
+  fit(value, title, 104, LABEL_SIZE, LABEL_SIZE);
+  fit(hub.querySelector('.sub'), note, 94, t9 ? 20 : 23);
+}
+
+function updateStrip(byId, vm, showCandidateList, layoutChanged) {
+  const strip = byId('strip');
+  const bar = !!vm.candidateBar;
+  const visible = (bar || showCandidateList) && !isAux(vm) && vm.right.length && !vm.voicePhase && !vm.dictation;
+  strip.style.display = visible ? '' : 'none';
+  if (!visible) return;
+  const cursor = vm.rightIndex ?? 0;
+  const cells = strip.querySelectorAll('.option');
+  const prev = byId('prev'), next = byId('next');
+  prev.style.display = next.style.display = bar ? '' : 'none';
+  prev.style.opacity = cursor || vm.page > 1 ? '1' : '.22';
+  next.style.opacity = cursor + 1 < vm.right.length || vm.more ? '1' : '.22';
+
+  // 单轮盘只有这一处可以选词，始终显示整页。双轮盘的显示偏好独立保留。
+  if (layoutChanged) {
+    const count = Math.min(cells.length,vm.right.length);
+    const width = bar ? 680 : 764;
+    const items = [];
+    cells.forEach((cell, i) => {
+      cell.style.display = i < count ? '' : 'none';
+      if (i >= count) {
+        cell.removeAttribute('data-index');
+        return;
+      }
+      cell.dataset.index = i;
+      const word = vm.right[i];
+      const label = cell.querySelector('text');
+      const n = chars(word).length;
+      // 单轮盘两侧留给翻页箭头，680 的可用宽度仍可放下 8 个双字词。
+      items.push({cell, label, word, n, width:Math.max(62, n * CANDIDATE_SIZE + 20)});
+    });
+    const total = row => row.reduce((sum, item) => sum + item.width, 0);
+    const wrap = count > 3 && total(items) > width;
+    const split = Math.ceil(count / 2);
+    const rows = wrap ? [items.slice(0, split), items.slice(split)] : [items];
+    rows.forEach((row, r) => {
+      const span = total(row);
+      const extra = Math.min(56, Math.max(0, (width - span) / row.length));
+      const scale = Math.min(1, width / span);
+      // 两排候选各占一行。超长词单独换行时，高亮覆盖两行文字。
+      const h = wrap ? 39 : span > width ? 76 : 62;
+      const y = wrap ? 138 + r * 40 : 158;
+      let x = 400 - (span * scale + extra * row.length) / 2;
+      for (const item of row) {
+        const w = item.width * scale + extra;
+        const hit = item.cell.querySelector('.hit');
+        item.cell.setAttribute('transform', `translate(${x + w / 2} ${y})`);
+        hit.setAttribute('x', 3 - w / 2);
+        hit.setAttribute('y', -h / 2);
+        hit.setAttribute('width', w - 6);
+        hit.setAttribute('height', h);
+        hit.setAttribute('rx', wrap ? 10 : 16);
+        const two = !wrap && item.n * CANDIDATE_SIZE > w - 16;
+        lines(item.label, item.word, -1, w - 16, CANDIDATE_SIZE, two ? 2 : 1, CANDIDATE_SIZE, 37);
+        x += w;
+      }
+    });
+  }
+  cells.forEach(cell => cell.classList.toggle('current', Number(cell.dataset.index) === cursor));
+}
+
+function highlight(group, index) {
+  group.querySelectorAll('.sector, .hub').forEach((cell, i) => {
+    cell.classList.toggle('active', i === index && !cell.classList.contains('empty'));
+  });
+}
+
+function showDraft(draft, vm, width) {
+  const text = vm.text.replace(/[\r\n\t]/g, ' ');
+  const caret = Math.min(text.length, Math.max(0, vm.caret));
+  // 宿主给出 UTF-16 偏移。仅裁掉远离光标的整字。
+  const before = chars(text.slice(0, caret)).slice(-36);
+  const after = chars(text.slice(caret)).slice(0, 36);
+  // 同样保留 count 个字时，优先从较长一侧裁掉，等长时左边多留一个。
+  function place(count) {
+    const left = Math.min(before.length, Math.max(count - after.length, Math.ceil(count / 2)));
+    let prefix = before.slice(before.length - left).join('');
+    let suffix = after.slice(0, count - left).join('');
+    if (prefix.length < caret) prefix = '…' + prefix;
+    if (suffix.length < text.length - caret) suffix += '…';
+    setText(draft, prefix + suffix);
+    return prefix.length;
+  }
+  let low = 0, high = before.length + after.length;
+  let offsetChars = place(high);
+  if (high && draft.getComputedTextLength() > width) {
+    // 短侧刚好完整时会少一个省略号，宽度可能变小。先测这个分界，再二分。
+    const edge = Math.min(before.length * 2 - 1, after.length * 2);
+    while (high - low > 1) {
+      const count = low < edge && edge < high ? edge : Math.floor((low + high) / 2);
+      place(count);
+      if (draft.getComputedTextLength() <= width) low = count;
+      else high = count;
+    }
+    offsetChars = place(low);
+  }
+  const offset = offsetChars ? draft.getSubStringLength(0, offsetChars) : 0;
+  return 42 + offset;
+}
+
+function renderEditor(byId, vm) {
+  const x = showDraft(byId('draft'), vm, vm.splitGrips ? 636 : 716);
+  const caret = byId('caret');
+  caret.style.display = vm.ready ? '' : 'none';
+  caret.setAttribute('x', x);
+}
+
+// 拼音归输入过程所有。切换整页候选、选词、翻页都不会把候选文字写进正文。
+function renderPreedit(byId, vm) {
+  const transcript = vm.dictation || '';
+  const spelling = transcript ? '' : vm.composition || '';
+  const group = byId('preedit'), code = byId('composition'), speech = byId('dictation');
+  const strip = byId('strip'), frame = strip.querySelector('.frost');
+  const joined = !!spelling && strip.style.display !== 'none';
+  frame.setAttribute('y', joined ? 68 : 116);
+  frame.setAttribute('height', joined ? 132 : 84);
+  const visible = !!(transcript || spelling);
+  group.style.display = visible ? '' : 'none';
+  const mark = byId('word-mark');
+  mark.style.display = visible ? '' : 'none';
+  fit(code, spelling, 708, 31);
+  fit(speech, transcript, 708, 31);
+  if (!visible) return;
+  const width = Math.ceil((transcript ? speech : code).getComputedTextLength()) + 30;
+  const background = byId('preedit-bg');
+  background.style.display = joined ? 'none' : '';
+  background.setAttribute('width', width + 20);
+  background.setAttribute('x', 400 - width / 2 - 10);
+  mark.setAttribute('width', width);
+  mark.setAttribute('x', 400 - width / 2);
+}
+
+// 换层提示占用原轮心，和选中扇区之间留出一圈空隙。
+function renderLayerHint(bubble, vm, hands) {
+  const hint = vm.layerHint;
+  bubble.style.display = hint && !vm.spatialHint ? '' : 'none';
+  if (!hint) return;
+  const left = (hint.wheel === 'entry') !== !!vm.swapSticks;
+  const x = vm.candidateBar ? 400 : left ? 204 : 596;
+  const hand = hands?.[left ? 'left' : 'right'];
+  bubble.setAttribute('transform', hand
+    ? `translate(${hand.x} ${hand.y}) scale(${hand.scale * (vm.candidateBar ? SINGLE_SCALE/.9 : 1)})`
+    : vm.candidateBar ? `translate(400 ${SINGLE_Y}) scale(${SINGLE_SCALE/.9})` : `translate(${x} 438)`);
+  setText(bubble.querySelector('.layer-name'), hint.target === 'symbols2' ? '第二层' : '第一层');
+}
+
+function renderStatus(byId, vm, hands) {
+  const status = byId('status');
+  const hint = byId('hint');
+  const idle = !vm.text && !composing(vm);
+  let message = vm.layerWheel || vm.voicePhase || vm.composition || byId('strip').style.display !== 'none' ? '' : vm.feedback || '';
+  if (!message && idle && vm.swapSticks && !vm.voicePhase) {
+    if (vm.rightDeclared === false) message = '未加载右摇杆推幅，请从托盘退出并重开 FoxPanel';
+    else if (vm.rightDeclared && !vm.rightAnalog) message = '右摇杆推幅未绑定，可短按左扳机输入 5';
+  }
+  // 单轮时左下角空出，复制反馈不遮挡拼音和两排提示。
+  if (vm.copyNote) message = vm.copyNote;
+  const sideNote = vm.copyNote && composing(vm) && !hands && vm.candidateBar;
+  status.setAttribute('transform', vm.copyNote && composing(vm)
+    ? hands ? 'translate(0 130)' : sideNote ? 'translate(-290 475)' : 'translate(-196 516)' : '');
+  status.style.display = message ? '' : 'none';
+  fit(hint, message.replace(/\s+/g, ' '), sideNote ? 152 : 708, 26);
+  if (!message) return;
+  const width = hint.getComputedTextLength() + 48;
+  const bg = status.querySelector('rect');
+  bg.setAttribute('x', 400 - width / 2);
+  bg.setAttribute('width', width);
+}
+
+// 自动配色只在未选色或色值无效时生效，显式选择的预设色始终保留。
+function palette(style, value, dark) {
+  const input = typeof value === 'string' ? value.trim() : '';
+  const fallback = dark ? '#bdd3e4' : '#383838';
+  const auto = !/^#[\da-f]{6}$/i.test(input);
+  const hex = auto ? fallback : input.toLowerCase();
+  const [r,g,b] = hex.slice(1).match(/../g).map(pair => {
+    const v = parseInt(pair,16) / 255;
+    return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+  });
+  const light = .2126*r + .7152*g + .0722*b;
+  style.setProperty('--pick', hex);
+  style.setProperty('--pick-text', auto && dark ? '#222' : light > .179 ? '#000' : '#fff');
+  // 跟随主题时，候选栏有独立的蓝色高亮。手选高亮仍同步到轮盘和候选栏。
+  style.setProperty('--candidate', auto ? (dark ? '#9bccff' : '#0d7aff') : hex);
+  style.setProperty('--candidate-text', auto && dark ? '#102641' : 'var(--pick-text)');
+  // 深色轮盘改用中灰后，手选深色与盘面接近时才添加细分界线。
+  const lowContrast = dark ? light < .32 : light > .65;
+  style.setProperty('--pick-edge', lowContrast ? (dark ? 'rgba(255,255,255,.65)' : 'rgba(0,0,0,.48)') : 'none');
+  style.setProperty('--pending', lowContrast ? fallback : hex);
+}
+
+// 按上下两块正方形存放目标层的图形，SteamVR 通过 UV 选择，按住时只改变空间位置。
+export function mountBubbleSheet(root, color) {
+  const node = root.ownerDocument.createElement('div');
+  node.style.cssText = 'position:fixed;left:0;top:0;width:192px;height:384px;overflow:hidden;pointer-events:none';
+  const scope = node.attachShadow({mode:'open'});
+  scope.innerHTML = `<style>
+    svg { display:block; width:100%; height:100%; }
+    text { font-family:${FONT}; font-weight:500; dominant-baseline:central; text-anchor:middle; }
+    ${BUBBLE_STYLE}
+  </style>
+  <svg viewBox="-56 -56 112 224" xmlns="http://www.w3.org/2000/svg">
+    <g class="symbol-bubble">${bubbleContent('第一层')}</g>
+    <g class="symbol-bubble" transform="translate(0 112)">${bubbleContent('第二层')}</g>
+  </svg>`;
+  root.append(node);
+  let current;
+  function theme(dark) {
+    if (current === dark) return;
+    current = dark;
+    palette(node.style,color,dark);
+  }
+  theme(false);
+  return {theme, dispose() { node.remove(); }};
+}
+
+export function mountHud(root, { layout, opacity = .94, highlight: initialColor, showKeyGuide = true, showCandidateList = true, overlayOnly = false } = {}) {
+  const container = root.ownerDocument.createElement('div');
+  container.style.cssText = 'width:100%;height:100%;min-width:0;min-height:0;pointer-events:none';
+  container.style.setProperty('--opacity', String(opacity));
+  let dark = false, color;
+  function setHighlight(value) {
+    color = value;
+    palette(container.style, color, dark);
+  }
+  setHighlight(initialColor);
+  const scope = container.attachShadow({ mode: 'open' });
+  scope.innerHTML = TEMPLATE;
+  root.append(container);
+  const byId = id => scope.getElementById(id);
+  const svg = scope.querySelector('svg');
+  if (overlayOnly) byId('typing').style.display = 'none';
+  const mic = byId('voice-key');
+  function setKeyGuide(visible) {
+    svg.classList.toggle('minimal', !visible);
+  }
+  setKeyGuide(showKeyGuide);
+  const [left, right] = scope.querySelectorAll('.wheel');
+  const guides = [...scope.querySelectorAll('.key-guide [data-hand]')];
+  if (layout) {
+    // VR 按键松开时直接撤掉灰底，避免淡出动画反复提交整张纹理。
+    svg.classList.add('vr');
+    svg.setAttribute('viewBox', `0 0 ${layout.pageWidth} ${layout.pageHeight}`);
+    byId('page').setAttribute('transform',`translate(${layout.left} ${layout.top}) scale(${layout.scale})`);
+    byId('menu-plane').setAttribute('transform',`translate(${((layout.menuLeft ?? layout.left)-layout.left)/layout.scale} ${(layout.menuTop-layout.top)/layout.scale})`);
+  }
+  const timers = [left, right].map(wheel => wheel.querySelector('.layer-timer'));
+  const cache = new Map();
+  function changed(key, ...values) {
+    const previous = cache.get(key);
+    if (previous && previous.length === values.length && values.every((v, i) => v === previous[i])) return false;
+    cache.set(key, values);
+    return true;
+  }
+  let current;
+  function setCandidateList(show) {
+    if (showCandidateList === show) return;
+    showCandidateList = show;
+    if (current) render(current);
+  }
+  function render(vm) {
+    current = vm;
+    if (dark !== !!vm.dark) {
+      dark = !!vm.dark;
+      svg.classList.toggle('dark', dark);
+      palette(container.style, color, dark);
+    }
+    const quick = vm.quick;
+    if (changed('menu', quick != null, vm.spatialMenu)) {
+      byId('typing').classList.toggle('dimmed', quick != null);
+      byId('quick').style.display = quick != null && !vm.spatialMenu ? '' : 'none';
+    }
+    if (quick != null && !vm.spatialMenu) {
+      if (changed('quick', quick.index, quick.close, quick.showTyping, quick.autoSend, dark, quick.showKeyGuide, quick.candidateBar, quick.performanceMode, quick.confirm, quick.note, vm.swapButtons)) {
+        renderQuick(byId, dark, quick, vm.swapButtons);
+      }
+    }
+    if (overlayOnly) return;
+    const hands = vm.candidateBar ? layout?.singleHands : layout?.hands;
+    if (changed('voice', vm.voicePhase)) mic.dataset.phase = vm.voicePhase || '';
+    if (changed('bubble', vm.spatialHint, vm.layerHint?.wheel, vm.layerHint?.slot, vm.layerHint?.target, vm.swapSticks, vm.candidateBar)) {
+      left.classList.toggle('changing-layer', vm.layerHint?.wheel === 'entry');
+      right.classList.toggle('changing-layer', vm.layerHint?.wheel === 'choices');
+      renderLayerHint(byId('layer-bubble'), vm, hands);
+    }
+    if (changed('guide', vm.copyNote, vm.swapButtons, vm.mode, vm.candidateBar, vm.instantSend, vm.splitGrips,
+      vm.auxMode, composing(vm))) guideLabels(scope,vm);
+    const held = quick ? [] : vm.heldKeys ?? [];
+    if (changed('held', ...held)) {
+      scope.querySelectorAll('.key-guide [data-key]').forEach(node => {
+        node.classList.toggle('pressed', held.includes(node.dataset.key));
+      });
+    }
+    const entryChanged = changed('entry', vm.mode, vm.center, modeKey(vm), ...vm.left);
+    const choicesChanged = changed('choices', vm.auxMode, vm.page, vm.more, vm.candidateBar, vm.splitGrips, ...vm.right);
+    if (changed('swap', vm.swapSticks, vm.candidateBar)) {
+      const single = !!vm.candidateBar;
+      const entry = vm.swapSticks ? 'right' : 'left';
+      const origin = side => {
+        const hand = hands?.[side];
+        if (hand) return `translate(${hand.x} ${hand.y}) scale(${hand.scale})`;
+        return single ? `translate(400 ${SINGLE_Y})` : `translate(${side === 'left' ? 204 : 596} 438)`;
+      };
+      left.setAttribute('transform',origin(entry)+` scale(${single ? SINGLE_SCALE : .9})`);
+      right.setAttribute('transform',origin(vm.swapSticks ? 'left' : 'right')+' scale(.9)');
+      right.style.display = single ? 'none' : '';
+      // 两排各自处理按键反馈。合并时第一排的底板延伸到第二排，只绘制一次磨砂和描边。
+      scope.querySelector('.key-guide').classList.toggle('stacked',single);
+      guides.forEach((guide,i) => {
+        const anchor = origin(single ? entry : guide.dataset.hand);
+        guide.setAttribute('transform',anchor+` translate(0 ${single ? rowDrop(i) : GUIDE_DROP})`);
+        if (i === 0) {
+          const back = guide.querySelector('.frost');
+          back.setAttribute('y',single ? -26 : -28);
+          back.setAttribute('height',single ? ROW_STEP+52 : 56);
+        }
+      });
+    }
+    if (hands && changed('tracking', vm.handMask, vm.swapSticks, vm.candidateBar, vm.layerHint?.wheel)) {
+      const mask = vm.handMask ?? 3;
+      const lost = slot => !(mask & (1 << slot));
+      const entry = vm.swapSticks ? 1 : 0;
+      left.classList.toggle('hand-lost', lost(entry));
+      right.classList.toggle('hand-lost', lost(1-entry));
+      guides.forEach((node,i) => node.classList.toggle('hand-lost', lost(vm.candidateBar ? entry : i)));
+      byId('layer-bubble').classList.toggle('hand-lost', lost(vm.layerHint?.wheel === 'entry' ? entry : 1-entry));
+    }
+    if (entryChanged) updateWheel(left, vm, true);
+    if (changed('innerPending', vm.innerPending)) {
+      left.querySelector('.hub').classList.toggle('pending', !!vm.innerPending);
+    }
+    const t9 = vm.mode === 't9';
+    const index = vm.leftIndex ?? (t9 && !vm.copyNote && held.includes('left-trigger') ? 8 : null);
+    if (changed('leftIndex', index) || entryChanged) highlight(left, index);
+    if (choicesChanged && !vm.candidateBar) updateWheel(right, vm, false);
+    const listChanged = changed('strip', showCandidateList, vm.voicePhase, !!vm.dictation);
+    if (changed('rightIndex', vm.rightIndex) || choicesChanged || listChanged) {
+      if (!vm.candidateBar) highlight(right, vm.rightIndex);
+      updateStrip(byId, vm, showCandidateList, choicesChanged || listChanged);
+    }
+    if (changed('editor', vm.text, vm.caret, vm.ready, vm.splitGrips)) renderEditor(byId, vm);
+    if (changed('preedit', vm.composition, vm.dictation, byId('strip').style.display)) renderPreedit(byId, vm);
+    if (changed('status', vm.layerWheel, vm.copyNote, vm.feedback, vm.voicePhase, !!vm.text, composing(vm), vm.swapSticks,
+      vm.rightDeclared, vm.rightAnalog) || choicesChanged || listChanged) renderStatus(byId, vm, hands);
+    if (changed('progress', vm.progress, vm.layerWheel)) {
+      const p = Math.max(0, Math.min(1,vm.progress));
+      byId('hold').setAttribute('width', vm.layerWheel ? 0 : p * 720);
+      timers[0].setAttribute('stroke-dashoffset', vm.layerWheel === 'entry' ? 100*(1-p) : 100);
+      timers[1].setAttribute('stroke-dashoffset', vm.layerWheel === 'choices' ? 100*(1-p) : 100);
+    }
+  }
+  return { render, setHighlight, setKeyGuide, setCandidateList, dispose() { container.remove(); cache.clear(); } };
+}

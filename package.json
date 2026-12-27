@@ -1,0 +1,21 @@
+{
+  "name": "ayano.vrstickt9",
+  "version": "1.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Ayanoo九键输入法 · FoxPanel VR 手柄拼音输入与离线练习页",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.2"
+  },
+  "scripts": {
+    "test": "node --test \"test/vrstick*.test.js\"",
+    "build": "node tools/build-vrstick.mjs",
+    "pack:vrstick": "npm run build && node tools/pack-component.mjs ayano.vrstickt9"
+  },
+  "author": "aoipobaizhi",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aoipobaizhi/ayano.vrstickt9.git"
+  }
+}
