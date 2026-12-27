@@ -851,7 +851,7 @@ const test = async () => {
     check(flat.style.display!=='none','flat fallback on texture loss');
     const atlasRoot=document.createElement('div');
     document.body.append(atlasRoot);
-    const atlas=mountHud.testSheet(atlasRoot);
+    const atlas=mountBubbleSheet(atlasRoot);
     const faces=atlasRoot.firstElementChild.shadowRoot.querySelectorAll('.symbol-bubble');
     const face1=faces[0].querySelector('circle'),face2=faces[1].querySelector('circle');
     check(faces.length===2 && faces[0].textContent.includes('第一层') && faces[1].textContent.includes('第二层'),'matching UV targets');
@@ -910,8 +910,8 @@ const test = async () => {
 };
 // Edge headless virtual time may only draw the first animation frame.
 // Drive the same trainer loop with a timer while testing dwell across frames.
-const timed=source.replace('return mountHud})();','mountHud.testSheet=mountBubbleSheet;return mountHud})();').replace('const app = document.getElementById',`
-const requestAnimationFrame=fn=>setTimeout(()=>fn(performance.now()),16);
-const cancelAnimationFrame=clearTimeout;
-const app = document.getElementById`);
+const timed = source.replace('<script type="module">', `<script type="module">
+const requestAnimationFrame = fn => setTimeout(() => fn(performance.now()), 16);
+const cancelAnimationFrame = clearTimeout;
+`);
 writeFileSync('dist/vrstick-preview-test.html',timed.replace('</script>',()=>';('+test+')();</script>'));

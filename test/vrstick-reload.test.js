@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { refreshVrstickImports } from '../tools/vrstick-imports.mjs';
+import { refreshVrstickImports } from '../tools/vrstick-imports.ts';
 
 test('同版本更新只刷新入口时，导航和间接导入的定位模块同时更新', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'ayano-t9-reload-'));

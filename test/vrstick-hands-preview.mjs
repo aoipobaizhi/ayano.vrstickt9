@@ -120,8 +120,8 @@ const test = async () => {
     result.textContent = 'PASS';
   } catch (error) { result.textContent = 'FAIL '+error.message; }
 };
-const timed = source.replace('const app = document.getElementById',`
-const requestAnimationFrame=fn=>setTimeout(()=>fn(performance.now()),16);
-const cancelAnimationFrame=clearTimeout;
-const app = document.getElementById`);
+const timed = source.replace('<script type="module">', `<script type="module">
+const requestAnimationFrame = fn => setTimeout(() => fn(performance.now()), 16);
+const cancelAnimationFrame = clearTimeout;
+`);
 writeFileSync('dist/vrstick-hands-preview-test.html',timed.replace('</script>',()=>';('+test+')();</script>'));

@@ -21,7 +21,7 @@ function mock(kb={},slice=async()=>({items:[],next:null})) {
     tilt:slot=>flow.signal({kind:'tilt',slot})};
 }
 
-test('FoxPanel 授权字段、分片和 Quest 左轴声明齐全',()=>{
+test('FoxPanel 授权字段、分片和 Quest 左轴声明齐全',async ()=>{
   const m=json('component.json');
   assert.equal(m.id,plugin.name);
   assert.equal(m.id,'ayano.vrstickt9');
@@ -29,7 +29,7 @@ test('FoxPanel 授权字段、分片和 Quest 左轴声明齐全',()=>{
   assert.equal(m.name.en,'Ayanoo T9 IME');
   assert.match(m.version,/^\d+\.\d+\.\d+$/);
   for(const page of ['panel.js','canvas.js']) {
-    assert.ok(readFileSync(new URL(page,dir),'utf8').includes("'"+m.id+"'"),page);
+    assert.equal((await import(new URL(page,dir).href)).default.name, m.id, page);
   }
   for(const field of ['author','license','sdk']) assert.match(m[field],/\S/);
   assert.equal('window' in m, false);

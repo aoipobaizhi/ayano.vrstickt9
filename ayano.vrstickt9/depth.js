@@ -1,146 +1,209 @@
-import { compactLayout, displayProfile, hudPlacement, HAND_AT, HAND_PIXEL, HEAD_PIXEL, sheetProfile } from './layout.js?v=1.0.1-138e26dfce8d';
-
-const ENTRY = 'canvas.js';
-const KEY = 'symbol-layer';
-const TILE = 192;
-// 同一画布左侧为两个气泡，右侧为菜单。两者互斥，复用一个 OpenVR 悬浮层。
-const SHEET_W = 1000, SHEET_H = 716, MENU_X = 200;
-const MENU_SCALE = .945;
-// 气泡朝头显方向浮出 32 毫米，长按期间始终保持与轮心的距离。
-const BUBBLE_LIFT = .032;
-const MENU_BOUNDS = [MENU_X/SHEET_W,0,1,1];
-const FIRST_BOUNDS = [0,0,TILE/SHEET_W,TILE/SHEET_H];
-const SECOND_BOUNDS = [0,TILE/SHEET_H,TILE/SHEET_W,2*TILE/SHEET_H];
-let nextMenu = 0;
-const WHEEL_Y = 438;
-const validMatrix = m => m?.length === 12 && m.every?.(Number.isFinite);
-const cross = (a,b) => [
-  a[1]*b[2] - a[2]*b[1],
-  a[2]*b[0] - a[0]*b[2],
-  a[0]*b[1] - a[1]*b[0]
-];
-
-const validPose = pose => !!pose?.valid && validMatrix(pose.mat);
-export function trackedHands(frame) {
+// 由 src/depth.ts 生成，请修改源码。
+// ayano.vrstickt9/src/depth.ts
+import {
+  compactLayout,
+  displayProfile,
+  hudPlacement,
+  HAND_AT,
+  HAND_PIXEL,
+  HEAD_PIXEL,
+  sheetProfile
+} from "./layout.js?v=1.0.1-1a072101aebe";
+var ENTRY = "canvas.js";
+var KEY = "symbol-layer";
+var TILE = 192;
+var SHEET_W = 1e3;
+var SHEET_H = 716;
+var MENU_X = 200;
+var MENU_SCALE = 0.945;
+var WHEEL_Y = 438;
+var BUBBLE_LIFT = 0.032;
+var MENU_BOUNDS = [MENU_X / SHEET_W, 0, 1, 1];
+var FIRST_BOUNDS = [0, 0, TILE / SHEET_W, TILE / SHEET_H];
+var SECOND_BOUNDS = [0, TILE / SHEET_H, TILE / SHEET_W, 2 * TILE / SHEET_H];
+var nextMenu = 0;
+function validPose(pose) {
+  if (!pose || typeof pose !== "object" || !("valid" in pose) || pose.valid !== true || !("mat" in pose)) return false;
+  const m = pose.mat;
+  if (!(Array.isArray(m) || m instanceof Float32Array || m instanceof Float64Array) || m.length !== 12) return false;
+  for (const value of m) if (!Number.isFinite(value)) return false;
+  return true;
+}
+function trackedHands(frame) {
   const poses = frame.poses?.standing ?? frame.poses?.raw;
-  if (frame.session !== 'tracking' || frame.dashboard || !validPose(poses?.head)) return 0;
-  return (frame.controllers?.left && validPose(poses.left) ? 1 : 0)
-    | (frame.controllers?.right && validPose(poses.right) ? 2 : 0);
+  if (frame.session !== "tracking" || frame.dashboard || !validPose(poses?.head)) return 0;
+  return (frame.controllers?.left && validPose(poses.left) ? 1 : 0) | (frame.controllers?.right && validPose(poses.right) ? 2 : 0);
 }
-
-// 手部气泡的锚点为轮心，固定轮盘使用原生面板的物理坐标。
+function cross(a, b) {
+  return [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0]
+  ];
+}
 function bubblePlane(poses, layout, centerX, hand, wheelY) {
-  const dx = hand ? 0 : (layout.left + layout.width * centerX / 800 - layout.headWidth/2) * HEAD_PIXEL;
-  const dy = hand ? 0 : (layout.headHeight/2 - layout.top - layout.height * wheelY / 716) * HEAD_PIXEL;
-  return placePlane(poses,hand,[dx,dy],BUBBLE_LIFT);
+  const dx = hand ? 0 : (layout.left + layout.width * centerX / 800 - layout.headWidth / 2) * HEAD_PIXEL;
+  const dy = hand ? 0 : (layout.headHeight / 2 - layout.top - layout.height * wheelY / 716) * HEAD_PIXEL;
+  return placePlane(poses, hand, [dx, dy], BUBBLE_LIFT);
 }
-
-// 与 SteamVR 的 piecePose 一致。先使原锚点朝向双眼，再沿面片平移裁片中心。
-function placePlane(poses, hand, [dx,dy], lift = 0, menuHeight = null) {
-  const space = poses?.standing ? 'standing' : 'raw';
+function placePlane(poses, hand, [dx, dy], lift = 0, menuHeight = null) {
+  const space = poses?.standing ? "standing" : "raw";
   const head = poses?.[space]?.head;
   const device = hand ? poses?.[space]?.[hand] : head;
   if (!validPose(head) || !validPose(device)) return null;
   const m = head.mat, d = device.mat;
-  // 菜单独立于键盘。只缩短前方距离，保留设置里的实际高度，包括 0。
-  const at = hand ? HAND_AT : menuHeight === null ? [0,-.06,-.74] : [0,menuHeight,-.74*MENU_SCALE];
-  const center = [0,4,8].map(i => d[i+3] - m[i+3] + d[i]*at[0] + d[i+1]*at[1] + d[i+2]*at[2]);
-  const distance = Math.hypot(...center);
-  if (!Number.isFinite(distance) || distance <= Math.max(1e-6,lift)) return null;
-  const z = center.map(v => -v / distance);
-  const up = Math.abs(z[1]) > .999 ? [0,0,-1] : [0,1,0];
-  const right = cross(up,z);
+  const at = hand ? HAND_AT : menuHeight === null ? [0, -0.06, -0.74] : [0, menuHeight, -0.74 * MENU_SCALE];
+  const cx = d[3] - m[3] + d[0] * at[0] + d[1] * at[1] + d[2] * at[2];
+  const cy = d[7] - m[7] + d[4] * at[0] + d[5] * at[1] + d[6] * at[2];
+  const cz = d[11] - m[11] + d[8] * at[0] + d[9] * at[1] + d[10] * at[2];
+  const distance = Math.hypot(cx, cy, cz);
+  if (!Number.isFinite(distance) || distance <= Math.max(1e-6, lift)) return null;
+  const z = [-cx / distance, -cy / distance, -cz / distance];
+  const up = Math.abs(z[1]) > 0.999 ? [0, 0, -1] : [0, 1, 0];
+  const right = cross(up, z);
   const length = Math.hypot(...right);
-  const x = right.map(v => v / length);
-  const y = cross(z,x);
-  const ray = center.map((v,i) => v + dx*x[i] + dy*y[i]);
-  // 两眼共用一个真实空间位置。沿轮心视线移动，面片保持与原面板平行。
-  const ratio = lift ? 1 - lift / Math.hypot(...ray) : 1;
-  const mat = ray.flatMap((v,i) => [x[i], y[i], z[i], m[i*4+3] + ratio*v]);
-  return {space,mat};
+  const x = [right[0] / length, right[1] / length, right[2] / length];
+  const y = cross(z, x);
+  const rx = cx + dx * x[0] + dy * y[0];
+  const ry = cy + dx * x[1] + dy * y[1];
+  const rz = cz + dx * x[2] + dy * y[2];
+  const ratio = lift ? 1 - lift / Math.hypot(rx, ry, rz) : 1;
+  return { space, mat: [
+    x[0],
+    y[0],
+    z[0],
+    m[3] + ratio * rx,
+    x[1],
+    y[1],
+    z[1],
+    m[7] + ratio * ry,
+    x[2],
+    y[2],
+    z[2],
+    m[11] + ratio * rz
+  ] };
 }
-
-// FoxPanel 将 setFrameRate 限制在创建时的上限内。两个档位都先声明 60，
-// 性能档立即设为 45。切换时复用同一窗口、图层和输入会话。
-function canvasStream(ctx,entry,profile) {
-  const maxFps = displayProfile().fps;
-  const feed = ctx.canvas.open(entry,{...profile,fps:maxFps});
-  if (profile.fps !== maxFps) {
-    try { feed.setFrameRate?.(profile.fps); }
-    catch (error) { feed.close(); throw error; }
+function samePlane(a, b) {
+  return !!b && "space" in b && a.space === b.space && a.mat.every((value, i) => value === b.mat[i]);
+}
+function requestRepaint(feed) {
+  if (typeof feed.repaint === "function") return feed.repaint() ?? 0;
+  if (typeof feed.setPainting === "function") {
+    feed.setPainting(false);
+    feed.setPainting(true);
   }
-  let previous, until = 0;
-  const matches = (state,size) => Math.abs(state?.width-size.width) <= 4 &&
-    Math.abs(state.height-size.height) <= 4;
+  return 0;
+}
+function matches(state, size) {
+  return Math.abs(state.width - size.width) <= 4 && Math.abs(state.height - size.height) <= 4;
+}
+function canvasStream(ctx, entry, profile, clock) {
+  const maxFps = displayProfile().fps;
+  const feed = ctx.canvas.open(entry, { ...profile, fps: maxFps });
+  if (profile.fps !== maxFps) {
+    try {
+      feed.setFrameRate?.(profile.fps);
+    } catch (error) {
+      feed.close();
+      throw error;
+    }
+  }
+  let previous = null;
+  let until = 0, lastFrame = 0;
   function apply(next) {
     feed.setFrameRate(next.fps);
-    feed.resize(next.width,next.height);
-    feed.repaint?.();
+    feed.resize(next.width, next.height);
+    requestRepaint(feed);
   }
   return {
     feed,
-    fits(state) {
-      if (matches(state,profile)) { previous = null; return true; }
-      // 两档的比例、裁片边界相同。尺寸切换过程中继续显示最后一帧。
-      return !!previous && performance.now() < until && matches(state,previous);
+    fits(state, nowMs) {
+      lastFrame = nowMs;
+      if (!state) return false;
+      if (matches(state, profile)) {
+        previous = null;
+        return true;
+      }
+      return !!previous && (clock?.() ?? nowMs) < until && matches(state, previous);
     },
     change(next) {
       if (profile.width === next.width) return true;
       if (!feed.resize || !feed.setFrameRate) return false;
-      try { apply(next); }
-      catch {
-        try { apply(profile); } catch { /* 断线时由原生面板接管 */ }
+      try {
+        apply(next);
+      } catch {
+        try {
+          apply(profile);
+        } catch {
+        }
         return false;
       }
       previous = profile;
-      until = performance.now()+1000;
+      until = (clock?.() ?? lastFrame) + 1e3;
       profile = next;
       return true;
     }
   };
 }
-
-function createSpatial(ctx, handle, config) {
+function createSpatial(ctx, handle, config, clock) {
   const sheet = sheetProfile(config);
   const layout = hudPlacement(config);
-  const diameter = hands => 112 * layout.scale * (hands ? hands.left.scale * HAND_PIXEL : HEAD_PIXEL);
-  const singleMeters = diameter(layout.singleHands) * .85/.9;
+  const diameter = (hands) => 112 * layout.scale * (hands ? hands.left.scale * HAND_PIXEL : HEAD_PIXEL);
+  const singleMeters = diameter(layout.singleHands) * 0.85 / 0.9;
   const layer = {
-    key:KEY, source:{canvas:ENTRY}, meters:diameter(layout.hands),
-    sort:21, standby:true, everyFrame:false
+    key: KEY,
+    source: { canvas: ENTRY },
+    meters: diameter(layout.hands),
+    sort: 21,
+    standby: true,
+    everyFrame: false
   };
-  const hidden = {...layer, shown:false, place:null};
-  let stream, feed, ready = false, repaint = 0, hadTexture = false, disposed = false;
+  const hidden = { ...layer, shown: false, place: null };
+  let stream;
+  let ready = false, repaint = 0, hadTexture = false, disposed = false;
   let waitingSince = null;
-  let active = '', lastPose = null;
+  let active = "", lastPose = null;
   let ticket = 0, lastMenu = null, menuReady = false, retryAt = Infinity;
-
   function dispose() {
     if (disposed) return;
     disposed = true;
-    try { handle.setLayers([]); } catch { /* XR 已断开 */ }
-    try { feed?.close(); } catch { /* 页面已回收 */ }
+    try {
+      handle.setLayers([]);
+    } catch {
+    }
+    try {
+      stream?.feed.close();
+    } catch {
+    }
   }
   function hide() {
     if (disposed || !active) return false;
-    active = '';
+    active = "";
     lastPose = null;
-    try { handle.setLayers([hidden]); } catch { dispose(); }
+    try {
+      handle.setLayers([hidden]);
+    } catch {
+      dispose();
+    }
     return false;
   }
   function redraw() {
+    if (!stream) return;
     hadTexture = false;
-    try { repaint = feed.repaint?.() ?? 0; } catch { dispose(); }
+    try {
+      repaint = requestRepaint(stream.feed);
+    } catch {
+      dispose();
+    }
   }
   function onState(state) {
     if (disposed) return;
-    if (state === 'failed' || state === 'gone') return dispose();
-    ready = state === 'ready';
+    if (state === "failed" || state === "gone") return dispose();
+    ready = state === "ready";
     resetMenu();
     waitingSince = null;
-    if (!ready) return hide();
-    // 静态画布只需请求一次重画。等显卡完成复制，避免把空白首帧当成可用纹理。
-    redraw();
+    if (ready) redraw();
+    else hide();
   }
   function resetMenu() {
     ticket = 0;
@@ -153,30 +216,30 @@ function createSpatial(ctx, handle, config) {
     menuReady = true;
     redraw();
   }
-  // shown 来自上一帧。切换图层内容后，等显示回执再隐藏平面提示。
-  function showLayer(id,place,meters,bounds,state) {
+  function showLayer(id, place, meters, bounds, state) {
     if (!place) return hide();
     const visible = active === id && state.shown === true;
-    if (id !== active || lastPose?.space !== place.space ||
-        place.mat.some((v,i) => v !== lastPose.mat[i])) {
-      try { handle.setLayers([{...layer,place,meters,bounds,shown:true}]); }
-      catch { dispose(); return false; }
+    if (id !== active || !samePlane(place, lastPose)) {
+      try {
+        handle.setLayers([{ ...layer, place, meters, bounds, shown: true }]);
+      } catch {
+        dispose();
+        return false;
+      }
       active = id;
       lastPose = place;
     }
     return visible;
   }
   function frame(snapshot, vm, nowMs) {
-    if (disposed) return false;
-    const hint = vm?.layerHint;
+    if (disposed || !stream) return false;
     const state = snapshot?.layers?.[KEY];
-    if (!ready || snapshot?.session !== 'tracking' || snapshot.dashboard) {
+    if (!ready || snapshot?.session !== "tracking" || snapshot.dashboard) {
       waitingSince = null;
       resetMenu();
       return hide();
     }
     if (vm?.quick) {
-      // 页面刚挂载时可能尚未订阅总线。补发一次，旧页面的迟到回执不能接管。
       if (!ticket) {
         ticket = ++nextMenu;
         retryAt = nowMs + 700;
@@ -187,23 +250,19 @@ function createSpatial(ctx, handle, config) {
       }
       if (vm.quick !== lastMenu) {
         lastMenu = vm.quick;
-        // 只把菜单状态发给空间层，正文、拼音和候选词始终保留在原页面。
-        ctx.bus?.send?.('ayano.vrstickt9/menu',{ticket,quick:vm.quick,dark:vm.dark,swapButtons:vm.swapButtons});
+        ctx.bus?.send?.("ayano.vrstickt9/menu", { ticket, quick: vm.quick, dark: vm.dark, swapButtons: vm.swapButtons });
       }
       if (!menuReady) return hide();
     } else if (ticket) {
       resetMenu();
       hide();
     }
-    // SteamVR 重连会销毁原生纹理，静态画布本身没有变化，需要再请求一帧。
     if (hadTexture && state?.width === 0 && state.height === 0) redraw();
-    // 非整数 DPI 会让实际纹理尺寸略有偏差。首次上传中断时，追踪恢复后补画一次。
-    const sized = stream.fits(state);
-    if (!sized || (state.repaint ?? 0) < repaint) {
+    if (!stream.fits(state, nowMs) || (state.repaint ?? 0) < repaint) {
       if (Number.isFinite(nowMs)) {
         waitingSince ??= nowMs;
-        if (nowMs - waitingSince >= 1000) {
-          waitingSince = Infinity; // 本轮连续等待只重试一次
+        if (nowMs - waitingSince >= 1e3) {
+          waitingSince = Infinity;
           redraw();
         }
       }
@@ -212,163 +271,190 @@ function createSpatial(ctx, handle, config) {
     waitingSince = null;
     hadTexture = true;
     if (vm?.quick) {
-      const place = placePlane(snapshot.poses,null,[0,0],0,layout.menuHeight);
-      const meters = layout.width * HEAD_PIXEL * MENU_SCALE;
-      return showLayer('menu/'+ticket,place,meters,MENU_BOUNDS,state);
+      const place2 = placePlane(snapshot.poses, null, [0, 0], 0, layout.menuHeight);
+      return showLayer("menu/" + ticket, place2, layout.width * HEAD_PIXEL * MENU_SCALE, MENU_BOUNDS, state);
     }
-    if (!hint ||
-        !['symbols','symbols2'].includes(hint.target) || !['entry','choices'].includes(hint.wheel) ||
-        (vm.candidateBar && hint.wheel !== 'entry')) return hide();
-
-    const left = (hint.wheel === 'entry') !== !!vm.swapSticks;
-    const hand = layout.hands ? (left ? 'left' : 'right') : null;
-    // placement 会校验头显和当前手柄的姿态，无需再遍历两只手。
+    const hint = vm?.layerHint;
+    if (!vm || !hint || !["symbols", "symbols2"].includes(hint.target) || !["entry", "choices"].includes(hint.wheel) || vm.candidateBar && hint.wheel !== "entry") return hide();
+    const left = hint.wheel === "entry" !== !!vm.swapSticks;
+    const hand = layout.hands ? left ? "left" : "right" : null;
     if (hand && !snapshot.controllers?.[hand]) return hide();
     const centerX = vm.candidateBar ? 400 : left ? 204 : 596;
-    const id = [hand ?? centerX,!!vm.candidateBar,hint.slot,hint.target].join('/');
-    const place = bubblePlane(snapshot.poses,layout,centerX,hand,vm.candidateBar ? 427 : WHEEL_Y);
-    const bounds = hint.target === 'symbols2' ? SECOND_BOUNDS : FIRST_BOUNDS;
-    return showLayer(id,place,vm.candidateBar ? singleMeters : layer.meters,bounds,state);
+    const id = [hand ?? centerX, !!vm.candidateBar, hint.slot, hint.target].join("/");
+    const place = bubblePlane(snapshot.poses, layout, centerX, hand, vm.candidateBar ? 427 : WHEEL_Y);
+    const bounds = hint.target === "symbols2" ? SECOND_BOUNDS : FIRST_BOUNDS;
+    return showLayer(id, place, vm.candidateBar ? singleMeters : layer.meters, bounds, state);
   }
-
   if (!ctx.canvas?.open || !handle?.setLayers) disposed = true;
   else try {
-    stream = canvasStream(ctx,ENTRY,sheet);
-    feed = stream.feed;
-    // standby 在隐藏时保留纹理，首次长按无需再开页面。
+    stream = canvasStream(ctx, ENTRY, sheet, clock);
     handle.setLayers([hidden]);
-    feed.onState(onState);
-    if (feed.state && !ready) onState(feed.state);
-  } catch { dispose(); }
-  return {frame,hide,dispose,menuDrawn,resetMenu,
+    stream.feed.onState(onState);
+    if (stream.feed.state && !ready) onState(stream.feed.state);
+  } catch {
+    dispose();
+  }
+  return {
+    frame,
+    hide,
+    dispose,
+    menuDrawn,
+    resetMenu,
     setPerformanceMode(performanceMode) {
-      return !disposed && stream.change(sheetProfile({performanceMode}));
+      return !disposed && !!stream && stream.change(sheetProfile({ performanceMode }));
     }
   };
 }
-
-// 两档按相同比例裁切，原地变更像素密度时不改变物理位置。
-const BODY = 'panel.js';
-const bodyPiece = (key,meters,bounds) => ({
-  key,source:{canvas:BODY},meters,bounds,sort:20,standby:true,everyFrame:false,
-  shown:false,place:null
-});
-let nextDisplay = 0;
-
-export function createDepth(ctx, handle, config = {}) {
+var BODY = "panel.js";
+function bodyPiece(key, meters, bounds) {
+  return {
+    key,
+    source: { canvas: BODY },
+    meters,
+    bounds,
+    sort: 20,
+    standby: true,
+    everyFrame: false,
+    shown: false,
+    place: null
+  };
+}
+var nextDisplay = 0;
+function createDepth(ctx, handle, config = {}, clock) {
   if (!ctx.canvas?.open || !ctx.relay?.serve || !handle?.setLayers) {
-    return createSpatial(ctx,handle,config);
+    return createSpatial(ctx, handle, config, clock);
   }
   let profile = displayProfile(config);
   const layout = compactLayout(config);
   const split = layout.headHeight / profile.height;
-  const head = bodyPiece('t9-head',layout.headMeters,[0,0,1,split]);
+  const head = bodyPiece("t9-head", layout.headMeters, [0, 0, 1, split]);
   const hands = layout.hands ? [
-    ['left',bodyPiece('t9-left',layout.handMeters,[0,split,.5,1])],
-    ['right',bodyPiece('t9-right',layout.handMeters,[.5,split,1,1])]
+    ["left", bodyPiece("t9-left", layout.handMeters, [0, split, 0.5, 1])],
+    ["right", bodyPiece("t9-right", layout.handMeters, [0.5, split, 1, 1])]
   ] : [];
-  // setLayers 每次替换全部图层，将菜单、气泡与输入面板一起提交。
-  let overlay = [], body = [], batching = false, dirty = false;
+  let overlay = [], body = [];
+  let batching = false, dirty = false;
   function flush() {
     if (batching || !dirty) return;
     dirty = false;
-    handle.setLayers([...overlay,...body]);
+    handle.setLayers([...overlay, ...body]);
   }
   function replace(layers) {
-    if (layers.length === body.length && layers.every((p,i) => {
+    if (layers.length === body.length && layers.every((p, i) => {
       const prev = body[i];
-      return p === prev || (p.key === prev.key && p.place && p.place.space === prev.place?.space &&
-        p.place.mat.every((v,j) => v === prev.place.mat[j]));
+      return p === prev || p.key === prev?.key && p.place && "space" in p.place && samePlane(p.place, prev.place);
     })) return;
     body = layers;
     dirty = true;
     flush();
   }
-  let service, stream, feed, hud, ticket = 0, revision = 0, repaint = null;
+  let service;
+  let stream;
+  let hud = null;
+  let ticket = 0, revision = 0, repaint = null;
   let closed = false, visible = false, hadTexture = false;
   function stop(failed = false) {
     if (closed) return;
     closed = true;
     visible = false;
     hud = null;
-    if (failed) ctx.log?.('AyanooT9: 输入画布不可用，暂用原生面板','warn');
-    try { replace([]); } catch { /* XR 已断开 */ }
-    try { feed?.close(); } catch { /* 画布已回收 */ }
+    if (failed) ctx.log?.("AyanooT9: 输入画布不可用，暂用原生面板", "warn");
+    try {
+      replace([]);
+    } catch {
+    }
+    try {
+      stream?.feed.close();
+    } catch {
+    }
     service?.close();
   }
   function redraw() {
+    if (!stream) return;
     hadTexture = false;
-    try { repaint = feed.repaint(); } catch { stop(true); }
+    try {
+      repaint = requestRepaint(stream.feed);
+    } catch {
+      stop(true);
+    }
   }
   function update(model) {
     if (closed) return;
     hud = model;
-    // 只公开更新序号。草稿、拼音和候选词仅由宿主验证过的本组件画布读取。
-    if (ticket && hud) service.publish({ticket,revision:++revision});
+    if (ticket && hud) service?.publish({ ticket, revision: ++revision });
   }
   function onState(state) {
     if (closed) return;
-    if (state === 'failed' || state === 'gone') return stop(true);
-    ticket = state === 'ready' ? ++nextDisplay : 0;
+    if (state === "failed" || state === "gone") return stop(true);
+    ticket = state === "ready" ? ++nextDisplay : 0;
     repaint = null;
     visible = false;
     replace([head]);
     if (ticket) update(hud);
   }
-  const own = caller => !closed && ticket && caller?.where === 'canvas' && caller.component === ctx.id;
+  function own(caller, id) {
+    return !closed && ticket !== 0 && id === ticket && caller?.where === "canvas" && caller.component === ctx.id;
+  }
   try {
-    service = ctx.relay.serve('vrstickt9-hud',{
-      read(caller,id) { return own(caller) && id === ticket ? hud : null; },
-      drawn(caller,id) { if (own(caller) && ticket === id && repaint === null) redraw(); },
-      failed(caller,id) { if (own(caller) && ticket === id) stop(true); }
+    service = ctx.relay.serve("vrstickt9-hud", {
+      read(caller, id) {
+        return own(caller, id) ? hud : null;
+      },
+      drawn(caller, id) {
+        if (own(caller, id) && repaint === null) redraw();
+      },
+      failed(caller, id) {
+        if (own(caller, id)) stop(true);
+      }
     });
-    stream = canvasStream(ctx,BODY,profile);
-    feed = stream.feed;
-    feed.onState(onState);
-    onState(feed.state);
-  } catch { stop(true); }
-
-  // 优先给输入画布分配名额，快捷设置在没有第二个名额时可用原生面板显示。
-  const spatial = createSpatial(ctx,{setLayers(layers) {
-    overlay = layers;
-    dirty = true;
-    flush();
-  }},config);
-
+    stream = canvasStream(ctx, BODY, profile, clock);
+    stream.feed.onState(onState);
+    onState(stream.feed.state);
+  } catch {
+    stop(true);
+  }
+  const spatial = createSpatial(ctx, {
+    setLayers(layers) {
+      overlay = layers;
+      dirty = true;
+      flush();
+    }
+  }, config, clock);
   function suspend() {
     visible = false;
     if (closed) return;
-    try { replace([head]); } catch { stop(true); }
+    try {
+      replace([head]);
+    } catch {
+      stop(true);
+    }
   }
-  function position(frame,vm,spatialShown) {
-    if (closed) return;
+  function position(frame, vm, spatialShown, nowMs) {
+    if (closed || !stream) return;
     const state = frame.layers?.[head.key];
     if (hadTexture && (!state?.width || !state.height)) redraw();
-    if (!vm || repaint == null || frame.session !== 'tracking' || frame.dashboard ||
-        (vm.quick && !spatialShown) ||
-        !stream.fits(state) ||
-        (state.repaint ?? 0) < repaint) return suspend();
+    if (!vm || repaint === null || frame.session !== "tracking" || frame.dashboard || vm.quick && !spatialShown || !stream.fits(state, nowMs) || (state.repaint ?? 0) < repaint) return suspend();
     hadTexture = true;
-    const plane = placePlane(frame.poses,null,layout.headOffset);
+    const plane = placePlane(frame.poses, null, layout.headOffset);
     if (!plane) return suspend();
-    const pieces = [{...head,place:plane,shown:true}];
+    const pieces = [{ ...head, place: plane, shown: true }];
     if (layout.hands && !vm.quick) {
-      for (const [hand,piece] of hands) {
-        if (!frame.controllers?.[hand] || (vm.candidateBar && (hand === 'right') !== !!vm.swapSticks)) continue;
-        const place = placePlane(frame.poses,hand,layout.handOffset);
-        if (place) pieces.push({...piece,place,shown:true});
+      for (const [hand, piece] of hands) {
+        if (!frame.controllers?.[hand] || vm.candidateBar && hand === "right" !== !!vm.swapSticks) continue;
+        const place = placePlane(frame.poses, hand, layout.handOffset);
+        if (place) pieces.push({ ...piece, place, shown: true });
       }
     }
-    // 从快捷设置返回或恢复一只手的跟踪时，只需恢复手上的裁片，避免整个面板闪回。
-    visible = !!body[0]?.shown && state.shown === true &&
-      (visible || pieces.every(p => frame.layers[p.key]?.shown === true));
+    visible = !!body[0]?.shown && state.shown === true && (visible || pieces.every((p) => frame.layers[p.key]?.shown === true));
     replace(pieces);
   }
   return {
-    ...spatial, update, suspend,
+    ...spatial,
+    update,
+    suspend,
     setPerformanceMode(performanceMode) {
-      if (closed) return spatial.setPerformanceMode(performanceMode);
-      const next = displayProfile({performanceMode});
+      if (closed || !stream) return spatial.setPerformanceMode(performanceMode);
+      const next = displayProfile({ performanceMode });
       if (!stream.change(next)) return false;
       if (!spatial.setPerformanceMode(performanceMode)) {
         stream.change(profile);
@@ -377,16 +463,22 @@ export function createDepth(ctx, handle, config = {}) {
       profile = next;
       return true;
     },
-    get compactVisible() { return visible; },
-    frame(frame,vm,now) {
+    get compactVisible() {
+      return visible;
+    },
+    frame(frame, vm, now) {
       batching = true;
       try {
-        const shown = spatial.frame(frame,vm,now);
-        position(frame,vm,shown);
+        const shown = spatial.frame(frame, vm, now);
+        position(frame, vm, shown, now);
         return shown;
       } finally {
         batching = false;
-        try { flush(); } catch { stop(true); }
+        try {
+          flush();
+        } catch {
+          stop(true);
+        }
       }
     },
     dispose() {
@@ -394,7 +486,14 @@ export function createDepth(ctx, handle, config = {}) {
       stop();
       spatial.dispose();
       batching = false;
-      try { flush(); } catch { /* XR 已断开 */ }
+      try {
+        flush();
+      } catch {
+      }
     }
   };
 }
+export {
+  createDepth,
+  trackedHands
+};

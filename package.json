@@ -9,13 +9,29 @@
     "node": ">=24.2"
   },
   "scripts": {
-    "test": "node --test \"test/vrstick*.test.js\"",
-    "build": "node tools/build-vrstick.mjs",
-    "pack:vrstick": "npm run build && node tools/pack-component.mjs ayano.vrstickt9"
+    "build:component": "node tools/build.ts --component",
+    "build": "node tools/build.ts",
+    "typecheck": "tsc --noEmit --pretty false",
+    "lint": "eslint \"ayano.vrstickt9/src/**/*.ts\" \"tools/**/*.ts\" \"test/**/*.ts\"",
+    "test": "npm run build:component && node --test \"test/*.test.ts\" \"test/vrstick*.test.js\"",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "pack:vrstick": "npm run build && node tools/pack-component.ts",
+    "pack:vrstick:042": "npm run build:component && node tools/pack-component.ts --legacy",
+    "test:preview": "npm run build && node tools/check-preview.ts"
   },
   "author": "aoipobaizhi",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/aoipobaizhi/ayano.vrstickt9.git"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "cordis": "4.0.0-rc.12",
+    "esbuild": "0.28.2",
+    "eslint": "10.13.0",
+    "globals": "17.13.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.1",
+    "vue": "3.5.44"
   }
 }

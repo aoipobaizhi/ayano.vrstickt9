@@ -1,12 +1,19 @@
-// Generate an offline geometry test of the actual SteamVR page, not the desktop trainer.
+// 用实际面板和画布入口生成离线布局测试页。
 import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {build} from 'esbuild';
 const src = new URL('../ayano.vrstickt9/',import.meta.url);
 const out = new URL('../dist/',import.meta.url);
-const read = name => readFileSync(new URL(name,src),'utf8');
-const {panel} = JSON.parse(read('component.json'));
-function bundle(name,fn) {
-  const code = read(name).replace(/^import .*;$/gm,'').replace(/^export (?:default )?/gm,'');
-  return 'const {'+fn+'}=(()=>{\n'+code+'\nreturn {'+fn+'}})();\n';
+const {panel} = JSON.parse(readFileSync(new URL('component.json',src),'utf8'));
+
+function quickModel(overrides) {
+  const quick = {
+    index:0, confirm:false, note:'', guide:'L摇杆  ↑↓      A 确定      B退出',
+    showKeyGuide:true, candidateBar:false, performanceMode:false, showTyping:true, autoSend:false,
+    ...overrides
+  };
+  if (!isQuickModel(quick)) throw Error('invalid menu fixture');
+  return quick;
 }
 
 function checkMenu(scope,cx,cy,scale,expanded) {
@@ -94,7 +101,10 @@ function checkLayout(panel) {
   const draft = {
     mode:'t9',auxMode:'candidates',left:[...'23698741'],center:'5',leftIndex:null,
     right:['你好','你好呀','拟好','你好很高兴认识你','你','你好朋友','你好世界','呢'],rightIndex:0,page:1,more:true,
-    composition:'ni hao',text:'你好',caret:2,ready:true,progress:.3,splitGrips:true
+    composition:'ni hao',text:'你好',caret:2,ready:true,progress:.3,splitGrips:true,
+    dark:false,showKeyGuide:true,quick:null,layerHint:null,layerWheel:undefined,copyNote:'',
+    swapButtons:false,candidateBar:false,instantSend:true,rightAnalog:true,rightDeclared:true,
+    voicePhase:'',dictation:'',innerPending:false,heldKeys:[],hint:'',feedback:'',selected:'你好'
   };
   const settings = [{size:135,heightCm:-6,offsetCm:0}];
   for (const size of [95,170]) for (const heightCm of [-20,8]) for (const offsetCm of [-6,6])
@@ -182,6 +192,7 @@ function checkLayout(panel) {
     for (const swapSticks of [false,true]) {
       context = JSON.stringify({...config,followHands,swapSticks});
       const vm = {...draft,swapSticks,handMask:3};
+      check(isHudModel(vm),'invalid panel fixture');
       hud.render(vm);
       check(!get('.key-guide [data-hand] text') && !get('#quick-guide text'),'controller labels should be icons');
       const face = '.key-guide [data-key="right-low"] .face';
@@ -206,7 +217,7 @@ function checkLayout(panel) {
       near(fx,fieldX,'editor x');
       near(fy,fieldY,'editor y');
       if (compact) {
-        // Resolve pixel coordinates back to millimetres after the layer translation.
+        // 根据图层平移量把像素坐标还原为毫米。
         const mm = 1000*layout.headMeters/w;
         near(layout.headOffset[0]*1000+(fx-w/2)*mm,10*config.offsetCm,'physical editor x');
         near(layout.headOffset[1]*1000+(h/2-fy)*mm,10*(config.heightCm+6-(followHands?3:0)),'physical editor y');
@@ -271,7 +282,7 @@ function checkLayout(panel) {
           check(visible('#layer-bubble')===shown(i),'bubble mask '+handMask);
         }
       }
-      const quick = {index:1,showTyping:true,autoSend:false,confirm:true};
+      const quick = quickModel({index:1, confirm:true, performanceMode:!!panel.performanceMode});
       for (const spatialMenu of compact ? [true] : [false,true]) {
         hud.render({...vm,quick,spatialMenu,layerHint:{wheel:'entry',target:'symbols2',slot:7}});
         const opacity = +getComputedStyle(get('#typing')).opacity;
@@ -287,7 +298,7 @@ function checkLayout(panel) {
             hud.render({...vm,quick,swapButtons});
             checkLetters('#quick-guide > g:not(:first-of-type) .glyph',2);
           }
-          hud.render({...vm,quick:{index:5,performanceMode:true}});
+          hud.render({...vm,quick:quickModel({index:5, performanceMode:true})});
           checkMenu(scope,w/2,menuCenter,layout.scale,false);
           check(get('[data-quick-index="5"]').matches('.selected.on'),'performance row feedback');
         }
@@ -304,6 +315,7 @@ function checkLayout(panel) {
       context = JSON.stringify({...config,followHands,swapSticks,candidateBar:true});
       const vm = {...draft,candidateBar:true,swapSticks,handMask:3,
         layerHint:{wheel:'entry',target:'symbols2',slot:7}};
+      check(isHudModel(vm),'invalid single-wheel fixture');
       single.render(vm);
       checkCopy(single,vm);
       const box = selector => get(selector).getBoundingClientRect();
@@ -350,7 +362,7 @@ function checkLayout(panel) {
           check(visible===(!followHands || !!(handMask & (swapSticks?2:1))),'entry hand visibility '+selector);
         }
       }
-      single.render({...vm,quick:{index:0},spatialMenu:compact});
+      single.render({...vm,quick:quickModel({index:0, candidateBar:true, performanceMode:!!panel.performanceMode}),spatialMenu:compact});
       for(const selector of ['.entry',...rows])
         check(getComputedStyle(get(selector)).visibility==='hidden','menu leaked '+selector);
       single.render({...vm,candidateBar:false});
@@ -381,28 +393,30 @@ function checkSheet(performanceMode) {
      !near(box.x,width*.2)||!near(box.right,width)||!near(box.bottom,height))
     throw Error('menu crop mismatch '+width+' '+JSON.stringify([bubble,box]));
   for (const enabled of [false,true,false]) {
-    draw({ticket:1,quick:{index:5,performanceMode:enabled}});
+    draw({ticket:1,dark:false,swapButtons:false,quick:quickModel({index:5,performanceMode:enabled})});
     checkMenu(menu,width*.6,height/2,width/1000,false);
     const row=menu.querySelector('[data-quick-index="5"]');
     if(!row.classList.contains('selected') || row.classList.contains('on')!==enabled ||
        row.getAttribute('aria-checked')!==String(enabled)) throw Error('stale performance switch');
   }
-  draw({ticket:2,quick:{index:1,confirm:true}});
+  draw({ticket:2,dark:false,swapButtons:false,quick:quickModel({index:1,confirm:true,performanceMode})});
   checkMenu(menu,width*.6,height/2,width/1000,true);
   close();
   if(root.childElementCount) throw Error('menu or bubble not released');
 }
-mkdirSync(out,{recursive:true});
-writeFileSync(new URL('vrstick-panel-layout-test.html',out),`<!doctype html><meta charset="utf-8">
-<main></main><output></output><script>
+const entry = `
+import { hudPlacement, compactLayout, displayProfile, sheetProfile } from './layout.ts';
+import { mountHud } from './hud.ts';
+import menuPage from './canvas.ts';
+import { isQuickModel, isHudModel } from './display-guards.ts';
+
+${quickModel}
+${checkMenu}
+${checkSheet}
+${checkLayout}
+
 const output=document.querySelector('output');
 try {
-  ${bundle('layout.js','hudPlacement,compactLayout,displayProfile,sheetProfile')}
-  ${bundle('hud.js','mountHud,mountBubbleSheet')}
-  ${read('canvas.js').replace(/^import .*;$/gm,'').replace('export default','const menuPage =')}
-  ${checkMenu}
-  ${checkSheet}
-  ${checkLayout}
   checkLayout(${JSON.stringify(panel)});
   checkLayout({width:1000,height:800,fps:60,performanceMode:false});
   checkLayout({width:800,height:640,fps:45,performanceMode:true});
@@ -410,4 +424,13 @@ try {
   checkSheet(true);
   output.textContent='PASS';
 } catch (e) { output.textContent='FAIL '+e.message; }
+`;
+const {outputFiles} = await build({
+  stdin: {contents:entry, sourcefile:'layout-test.js', resolveDir:fileURLToPath(new URL('src/',src))},
+  platform:'browser', target:'es2023', format:'iife', bundle:true, write:false, charset:'utf8'
+});
+mkdirSync(out,{recursive:true});
+writeFileSync(new URL('vrstick-panel-layout-test.html',out),`<!doctype html><meta charset="utf-8">
+<main></main><output>WAIT</output><script>
+${outputFiles[0].text}
 </script>`);

@@ -49,7 +49,18 @@ const control={
   get dark(){return look.dark;},
   setDark(dark){writes.push(dark);look.dark=dark;}
 };
-const state=ref({active:true,hud:{dark:false,quick:{index:2}}});
+// 用输入模块生成完整的面板和快捷设置状态，校验与真实手柄相同的消息格式。
+const {createInput}=await import('../ayano.vrstickt9/input.js');
+let hud;
+const flow=createInput({draw:model=>{hud=model;},act(){assert.fail('unexpected keyboard action');}});
+flow.update({status:'ready',pack:{layoutName:'t9-keys'},text:''});
+flow.signal({kind:'key',hand:'right',key:'high',down:true},1);
+flow.tick(601);
+flow.signal({kind:'key',hand:'right',key:'high',down:false},602);
+flow.point(2);
+assert.equal(hud.quick.index,2);
+flow.dispose();
+const state=ref({active:true,compactVisible:false,hud:{...hud,handMask:3,spatialHint:false,spatialMenu:false}});
 function mount(entry) {
   const doc={createElement(){return {ownerDocument:doc,style:{},remove(){},append(el){this.stage=el;}};}};
   const root=doc.createElement();
@@ -68,7 +79,7 @@ let sheet=mount(canvas);
 check(true);
 const tickets=[];
 main.on('ayano.vrstickt9/menu-drawn',id=>tickets.push(id));
-for (const ticket of [1,2,2]) main.send('ayano.vrstickt9/menu',{ticket,quick:{index:0,close:true},dark:true,swapButtons:false});
+for (const ticket of [1,2,2]) main.send('ayano.vrstickt9/menu',{ticket,quick:{...hud.quick,index:0,close:true},dark:true,swapButtons:false});
 await new Promise(resolve=>setTimeout(resolve,40));
 assert.deepEqual(tickets,[2]);
 assert.equal(sheet.stage.stage.rendered.quick.close,true);
