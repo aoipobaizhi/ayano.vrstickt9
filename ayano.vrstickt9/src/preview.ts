@@ -14,12 +14,20 @@ export function mountPreview(assist?: AssistClient) {
   const highlight = find<HTMLInputElement>(document, '#highlight');
   const restoreHighlight = byId('highlight-reset');
   const keyGuideToggle = byId('key-guide-toggle');
+  const language = byId('language');
   const candidateToggle = byId('show-candidates');
   let dualCandidateList = candidateToggle.getAttribute('aria-pressed') === 'true';
   let defaultHighlight = highlight.value;
+  let playing = 0;
+  let english = false;
   const trainer = mountTrainer(app, {
     assist,
     quickButton: byId('quick-key'),
+    onLanguage(active) {
+      english = active;
+      language.setAttribute('aria-pressed',String(english));
+      demoLabel(!!playing);
+    },
     onKeyGuide(show) {
       keyGuideToggle.setAttribute('aria-pressed',String(show));
       keyGuideToggle.title = show ? '隐藏按键提示，只保留模拟语音按钮' : '显示全部按键提示';
@@ -35,6 +43,7 @@ export function mountPreview(assist?: AssistClient) {
       describeSticks();
     },
     onQuick(open) {
+      language.disabled = open;
       for (const button of document.querySelectorAll<HTMLButtonElement>('.controls button')) button.disabled = open;
       find<HTMLElement>(document, '.highlight').inert = open;
       describeCandidates();
@@ -66,6 +75,7 @@ export function mountPreview(assist?: AssistClient) {
     byId('practice').setAttribute('aria-pressed',String(!scene));
     main.focus({preventScroll:true});
   }
+  language.onclick = () => trainer.toggleLanguage();
   byId('scene').onclick = () => view(true);
   byId('practice').onclick = () => view(false);
   keyGuideToggle.onclick = () => {
@@ -111,7 +121,7 @@ export function mountPreview(assist?: AssistClient) {
     const bar = byId('bar').getAttribute('aria-pressed') === 'true';
     const [entry, other] = right ? ['右摇杆','左摇杆'] : ['左摇杆','右摇杆'];
     byId('swap').title = (bar ? entry + '打字，' + other + '不参与选词'
-      : entry + '输入拼音，' + other + '选词或输入符号、数字') +
+      : entry + '打字，' + other + '选词或输入符号、数字') +
       (right ? '。关闭后，' : '。开启后，') + '两个摇杆的功能互换。';
   }
   byId('swap').onclick = () => {
@@ -127,9 +137,8 @@ export function mountPreview(assist?: AssistClient) {
     toggle.setAttribute('aria-pressed',String(switched));
     describeCandidates();
   };
-  let playing = 0;
   function demoLabel(running: boolean) {
-    find<Element>(byId('demo'), 'span').textContent = running ? '停止演示' : '演示「你好」';
+    find<Element>(byId('demo'), 'span').textContent = running ? '停止演示' : english ? '演示「VRChat」' : '演示「你好」';
     find<Element>(byId('demo'), 'path').setAttribute('d', running ? 'M5 5h14v14H5z' : 'M6 4.5v15l13-7.5z');
   }
   function stopDemo() {
@@ -151,7 +160,10 @@ export function mountPreview(assist?: AssistClient) {
     demoLabel(true);
     reset.click();
     const wait = (t: number) => new Promise<void>(resolve => setTimeout(resolve,t));
-    for (const code of ['Digit6','Digit4','Digit4','Digit2','Digit6','Space']) {
+    // 英文用两次拨动输入一个字母，依次选择字母组和大小写扇区。
+    const sequence = english ? ['84','76','24','42','21','81'].join('') : '64426 ';
+    for (const key of sequence) {
+      const code = key === ' ' ? 'Space' : 'Digit' + key;
       // 先展示待确认的拼音和首选词，再用空格模拟右扳机。
       if (code === 'Space') await wait(900);
       for (const event of ['keydown','keyup']) {

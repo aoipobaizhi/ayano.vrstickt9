@@ -155,7 +155,7 @@ for (const [name, layout] of [
   });
 }
 
-test('双轮长拨左上换符号层，短拨左上切数字，数字和翻页键不改变拼音盘', () => {
+test('双轮长拨左上直达数字，短拨切换数字和符号，数字和翻页键不改变拼音盘', () => {
   for (const swapSticks of [false, true])
     for (const swapButtons of [false, true]) {
       const { view, entry, type, actions, pulses, pick, tap, wait, update } = mock({
@@ -169,14 +169,16 @@ test('双轮长拨左上换符号层，短拨左上切数字，数字和翻页�
       assert.ok(!view().layerHint);
       assert.deepEqual(pulses, []);
       wait(1);
-      assert.deepEqual(view().layerHint, { wheel: 'entry', slot: 7, target: 'symbols2' });
+      assert.deepEqual(view().layerHint, { wheel: 'entry', slot: 7, target: 'digits' });
       assert.equal(view().auxMode, 'symbols');
       entry(null);
       entry(null);
-      assert.equal(view().auxMode, 'symbols2');
-      assert.deepEqual(view().right, symbols2);
+      assert.equal(view().auxMode, 'digits');
+      assert.deepEqual(view().right, [...'12345678']);
       assert.ok(!view().layerHint);
       assert.deepEqual(actions, []);
+      type(7);
+      assert.equal(view().auxMode, 'symbols');
       type(7);
       assert.equal(view().auxMode, 'digits');
       assert.equal(view().mode, 't9');
@@ -441,6 +443,13 @@ test('练习页可保留数字盘，旧接口和单轮盘模式均支持两层�
     assert.equal(view().mode, 'symbols');
     type(2);
     assert.equal(view().mode, 't9');
+    entry(7);
+    wait(650);
+    entry(null);
+    assert.equal(view().mode, 'digits');
+    tap('left', 'trigger');
+    type(7);
+    assert.equal(view().mode, 'symbols');
     entry(7);
     wait(650);
     entry(null);

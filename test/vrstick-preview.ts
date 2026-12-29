@@ -44,7 +44,7 @@ const test = async () => {
       'wheel mode labels'
     );
     check(
-      byId('swap').textContent.trim() === '右手打字' && byId('swap').title.includes('右摇杆输入拼音'),
+      byId('swap').textContent.trim() === '右手打字' && byId('swap').title.includes('右摇杆打字'),
       'right-hand entry label'
     );
     check(
@@ -76,6 +76,7 @@ const test = async () => {
     const mode = () => graphic(hud, '.entry').dataset['mode'];
     const field = graphic(hud, '#field');
     const editor = graphic(hud, '#editor');
+    const englishOn = () => graphic(hud, '#language').getBoundingClientRect().width > 0;
     const strip = graphic(hud, '#strip');
     const toggleList = byId('show-candidates');
     const forcedList = () =>
@@ -132,7 +133,7 @@ const test = async () => {
       +required(field.getAttribute('height')) === 100 && +required(caret.getAttribute('x')) < 55,
       'short field, caret on left'
     );
-    check(!editor.textContent.trim() && !editor.querySelector('#mapping,#hint,#mode'), 'empty editable line');
+    check(!text('draft') && !englishOn() && !editor.querySelector('#mapping,#hint,#mode'), 'empty editable line');
     check(!listOn() && toggleList.getAttribute('aria-pressed') === 'true', 'no candidates while idle');
     const top = () => graphic(hud, '.entry .sector .value');
     const sub = graphic(hud, '.entry .sector .sub');
@@ -167,7 +168,7 @@ const test = async () => {
     };
     nextMode('数字', 'symbols at opening');
     check(
-      top().textContent === 'ABC' && sub.textContent === '2' && fontPx(top()) > fontPx(sub),
+      top().textContent === 'ABC' && sub.textContent === '2 · 英' && fontPx(top()) > fontPx(sub),
       'letter-first input'
     );
     const key = (code: string, type: string) =>
@@ -194,7 +195,7 @@ const test = async () => {
           getComputedStyle(graphic(close, 'path')).stroke !== 'none',
         'bare close icon'
       );
-      check(byId('swap').disabled && byId('clear').disabled, 'ordinary actions locked');
+      check(byId('swap').disabled && byId('clear').disabled && byId('language').disabled, 'ordinary actions locked');
     };
     const item = (i: number) => graphic(hud, '[data-quick-index="' + i + '"]');
     const on = (i: number) => item(i).classList.contains('on');
@@ -272,7 +273,7 @@ const test = async () => {
       'dark selection sky blue'
     );
     check(
-      document.body.classList.contains('dark') && getComputedStyle(caret).fill === 'rgb(246, 246, 246)',
+      document.body.classList.contains('dark') && getComputedStyle(caret).fill === 'rgb(166, 203, 237)',
       'preview and caret follow dark mode'
     );
     checkSurfaces(true);
@@ -331,7 +332,7 @@ const test = async () => {
     check(!on(2) && !hud.querySelector('svg.dark'), 'up from guide selects theme');
     check(byId('highlight').value === '#383838', 'default picker returns to dark gray');
     check(
-      !document.body.classList.contains('dark') && getComputedStyle(caret).fill === 'rgb(51, 51, 51)',
+      !document.body.classList.contains('dark') && getComputedStyle(caret).fill === 'rgb(69, 121, 179)',
       'preview and caret return to light mode'
     );
     checkSurfaces(false);
@@ -621,17 +622,106 @@ const test = async () => {
     );
     press('ArrowUp');
     check(text('draft') === '。——', 'custom second layer writes complete symbol');
+    key('ArrowUp', 'keydown');
+    await dwell();
+    check(bubbleOn() && bubble.textContent.includes('第一层'), 'punctuation hold offers first layer');
+    centeredBubble(aux());
+    key('ArrowUp', 'keyup');
+    check(auxMode() === 'symbols', 'punctuation returns to first layer');
     key('Digit1', 'keydown');
     await dwell();
-    check(bubbleOn() && bubble.textContent.includes('第一层'), 'mode hold offers return to first layer');
+    check(bubbleOn() && bubble.textContent.includes('数字'), 'mode hold announces digits');
     centeredBubble(graphic(hud, '.entry'));
     key('Digit1', 'keyup');
-    check(auxMode() === 'symbols', 'mode enters first layer');
+    check(auxMode() === 'digits' && mode() === 't9', 'mode hold opens auxiliary digits');
+    press('Digit1');
     press('ArrowUp');
     check(text('draft') === '。——👨‍👩‍👦', 'custom emoji inserts in full');
     edit(0, '');
     check(required(auxValues()[0]).textContent === '，', 'empty first slot restores default');
     find<HTMLElement>(scope, '#restore-symbols').click();
+    reset.click();
+    const language = byId('language');
+    const iconRect = (id: string) => {
+      const cap = graphic(hud, '.key-guide [data-key="' + id + '"] .press-mark').getBoundingClientRect();
+      check(cap.width && cap.height, 'button is visible ' + id);
+      return cap;
+    };
+    const tapGuide = (id: string) => {
+      const cap = iconRect(id);
+      tap(cap.left + cap.width / 2, cap.top + cap.height / 2);
+    };
+    const openLetters = (digit: string, letters: string) => {
+      press('Digit' + digit);
+      const shown = entryLabels().filter((node) => node.getBoundingClientRect().width);
+      check(
+        mode() === 'letters' && shown.map((node) => node.textContent).join('') === letters,
+        digit + ' displays ' + letters
+      );
+    };
+    const tapLetter = (centerX: number, count: number, index: number) => {
+      const angle = (index + 0.5) * Math.PI * 2 / count;
+      tapHud(centerX + 118 * Math.sin(angle), (centerX === 400 ? 427 : 438) - 118 * Math.cos(angle));
+    };
+    key('Digit2', 'keydown');
+    await dwell();
+    check(bubbleOn() && bubble.textContent.includes('英文') && !englishOn(), 'hold ABC previews English');
+    key('Digit2', 'keyup');
+    check(
+      englishOn() && sub.textContent === '2 · 中' && language.getAttribute('aria-pressed') === 'true' &&
+        !text('composition') && byId('demo').textContent.includes('VRChat'),
+      'switch on release, without inserting 2'
+    );
+    openLetters('2', 'abcCBA');
+    tapLetter(596, 6, 5);
+    openLetters('7', 'pqrsSRQP');
+    tapLetter(596, 8, 1);
+    check(text('draft') === 'Aq' && !text('composition'), 'dual right-hand uppercase and lowercase');
+    const line = find<SVGTextElement>(hud, '#draft');
+    const glyphStarts = () => [0, 1].map((i) => line.getStartPositionOfChar(i).x).join(',');
+    const original = glyphStarts();
+    check(getComputedStyle(line).letterSpacing === '6px', 'fixed 6 px letter spacing');
+    tapGuide('left-low');
+    check(
+      glyphStarts() === original &&
+        Math.abs(+required(caret.getAttribute('x')) - 42 - line.getSubStringLength(0, 1)) < 1,
+      'X moves the caret without shifting glyphs'
+    );
+    tapGuide('left-high');
+    check(glyphStarts() === original, 'Y restores caret position without moving text');
+    tapGuide('right-trigger');
+    check(text('draft') === 'Aq ', 'right trigger icon inserts space');
+    tapGuide('right-low');
+    check(text('draft') === 'Aq', 'A icon deletes only the space');
+    tapGuide('left-trigger');
+    check(mode() === 'letters' && top().textContent === 'j', 'trigger opens JKL');
+    tapGuide('right-high');
+    check(mode() === 't9' && text('draft') === 'Aq', 'B icon exits the letter group');
+    openLetters('9', 'wxyzZYXW');
+    tapHud(596, 438);
+    check(mode() === 't9' && text('draft') === 'Aq', 'wheel center exits without input');
+    tapGuide('left-grip');
+    check(text('draft') === 'Aq语音示例', 'left grip icon inserts simulated speech once');
+    const bIcon = iconRect('right-high');
+    const bX = bIcon.left + bIcon.width / 2, bY = bIcon.top + bIcon.height / 2;
+    pointer('pointerdown', bX, bY);
+    await dwell();
+    pointer('pointerup', bX, bY);
+    check(language.disabled && text('draft') === 'Aq语音示例', 'holding the B icon opens quick settings');
+    const exitIcon = graphic(hud, '#quick-guide > g:last-child').getBoundingClientRect();
+    tap(exitIcon.left + exitIcon.width / 2, exitIcon.top + exitIcon.height / 2);
+    check(!language.disabled && englishOn(), 'menu exit icon preserves language');
+    const sendIcon = iconRect('right-grip');
+    const sendX = sendIcon.left + sendIcon.width / 2, sendY = sendIcon.top + sendIcon.height / 2;
+    pointer('pointerdown', sendX, sendY);
+    await dwell();
+    pointer('pointerup', sendX, sendY);
+    check(!text('draft'), 'holding the send icon releases the draft');
+    byId('demo').click();
+    await new Promise((resolve) => setTimeout(resolve, 6750));
+    check(text('draft') === 'VRChat', 'English demo ' + text('draft'));
+    language.click();
+    check(!englishOn() && text('draft') === 'VRChat', 'language button preserves draft');
     reset.click();
     for (const digit of '943943') press('Digit' + digit);
     check(auxMode() === 'candidates', 'composition takes over auxiliary wheel');
@@ -639,7 +729,7 @@ const test = async () => {
     key('ArrowRight', 'keydown');
     const spellingBox = () => graphic(hud, '#composition').getBoundingClientRect();
     check(
-      !editor.textContent.trim() && visible(caret) && text('composition') === 'xie xie',
+      !text('draft') && !englishOn() && visible(caret) && text('composition') === 'xie xie',
       'draft empty, pinyin visible separately'
     );
     check(
@@ -755,7 +845,7 @@ const test = async () => {
     press('ArrowUp');
     check(
       text('draft') === '，1290' &&
-        editor.textContent.trim() === '，1290' &&
+        !englishOn() &&
         text('composition') === 'ni' &&
         visible(caret),
       'committed text and caret only'
@@ -869,11 +959,17 @@ const test = async () => {
     key('Digit1', 'keyup');
     check(text('draft') === '，', 'comma');
     key('Digit1', 'keydown');
+    await dwell();
+    key('Digit1', 'keyup');
+    check(mode() === 'digits' && text('draft') === '，', 'single wheel long 1 opens digits');
+    button('left-trigger');
+    press('Digit1');
+    key('Digit1', 'keydown');
     await new Promise((resolve) => setTimeout(resolve, 750));
     key('Digit1', 'keyup');
     check(
       mode() === 'symbols2' && top().textContent === '"' && text('draft') === '，',
-      'single wheel mode hold opens layer two'
+      'single wheel long punctuation opens layer two'
     );
     button('right-trigger');
     check(mode() === 'digits', 'numbers');
@@ -884,6 +980,18 @@ const test = async () => {
     check(text('draft') === '，90', '90');
     button('left-trigger');
     check(mode() === 't9', 'return from horizontal digits');
+    reset.click();
+    language.click();
+    openLetters('6', 'mnoONM');
+    tapLetter(400, 6, 1);
+    openLetters('9', 'wxyzZYXW');
+    tapLetter(400, 8, 4);
+    check(text('draft') === 'nZ' && forcedList(), 'single left-hand 6/8 sector hit testing');
+    key('Digit2', 'keydown');
+    await dwell();
+    check(bubbleOn() && bubble.textContent.includes('中文') && englishOn(), 'offer Chinese on ABC hold');
+    key('Digit2', 'keyup');
+    check(!englishOn() && text('draft') === 'nZ' && !text('composition'), 'switch back to Chinese');
     reset.click();
     for (const digit of '943943') press('Digit' + digit);
     check(highlighted() === '这些', 'bar default');
@@ -1062,7 +1170,7 @@ const test = async () => {
     const dial = required(required(holder.firstElementChild).shadowRoot);
     check(!graphic(dial, '#strip').getBoundingClientRect().height, 'HUD respects hidden dual list');
     check(
-      !graphic(dial, '#editor').textContent.trim() &&
+      !graphic(dial, '#draft').textContent.trim() &&
         graphic(dial, '#composition').textContent === vm.composition,
       'pinyin outside draft'
     );
@@ -1121,7 +1229,7 @@ const test = async () => {
       const draft = find<SVGTextElement>(dial, '#draft');
       const cursor = graphic(dial, '#caret');
       check(
-        active.textContent === list[index] && graphic(dial, '#editor').textContent.trim() === '那就吧！',
+        active.textContent === list[index] && graphic(dial, '#draft').textContent.trim() === '那就吧！',
         'candidate outside committed sentence ' + index
       );
       check(
@@ -1152,7 +1260,7 @@ const test = async () => {
     lens.render({ ...vm, splitGrips: true, right: [longText], rightIndex: 0 });
     const edge = graphic(dial, '#voice-key .cap').getBoundingClientRect().left;
     check(
-      !graphic(dial, '#editor').textContent.trim() &&
+      !graphic(dial, '#draft').textContent.trim() &&
         graphic(dial, '#strip .current text').textContent === longText,
       'long term stays in strip'
     );
@@ -1177,6 +1285,7 @@ const test = async () => {
       if (!(probe instanceof SVGTextElement)) throw Error('missing SVG draft');
       probe.removeAttribute('id');
       probe.style.fontSize = getComputedStyle(draft).fontSize;
+      probe.style.letterSpacing = getComputedStyle(draft).letterSpacing;
       probe.style.visibility = 'hidden';
       draft.after(probe);
       const units = Array.from(
@@ -1367,19 +1476,17 @@ const test = async () => {
     const faces = required(required(atlasRoot.firstElementChild).shadowRoot).querySelectorAll(
       '.symbol-bubble'
     );
-    const face1 = graphic(required(faces[0]), 'circle'),
-      face2 = graphic(required(faces[1]), 'circle');
-    check(
-      faces.length === 2 &&
-        required(faces[0]).textContent.includes('第一层') &&
-        required(faces[1]).textContent.includes('第二层'),
-      'matching UV targets'
-    );
-    check(
-      face1.getBoundingClientRect().bottom < face2.getBoundingClientRect().top &&
-        ink(face1) === 'rgb(56, 56, 56)',
-      'sheet no overlap'
-    );
+    const names = ['第一层', '第二层', '数字', '英文', '中文'];
+    check(faces.length === names.length, 'five UV targets');
+    let lastBottom = -Infinity;
+    faces.forEach((face, index) => {
+      const circle = graphic(face, 'circle');
+      const rect = circle.getBoundingClientRect();
+      check(face.textContent.includes(required(names[index])), 'UV target ' + index);
+      check(lastBottom < rect.top && ink(circle) === 'rgb(56, 56, 56)', 'sheet no overlap ' + index);
+      lastBottom = rect.bottom;
+    });
+    const face2 = graphic(required(faces[1]), 'circle');
     atlas.theme(true);
     check(ink(face2) === 'rgb(189, 211, 228)', 'sheet accepts dark theme');
     const guideKeys = [...dial.querySelectorAll<SVGGraphicsElement>('.key-guide [data-key]')];

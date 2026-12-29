@@ -39,12 +39,14 @@ export interface QuickModel extends QuickSelection {
 export interface LayerHint {
   wheel: Wheel;
   slot: number;
-  target: SymbolPage;
+  target: AuxPage | 'english' | 'chinese';
 }
 
 // left 和 right 表示打字盘、辅助盘。实际显示在哪只手上由 swapSticks 决定。
 export interface HudModel {
   mode: InputMode;
+  english: boolean;
+  letters: string;
   auxMode: AuxMode;
   dark: boolean;
   showKeyGuide: boolean;
@@ -104,6 +106,7 @@ export interface InputOptions {
   showKeyGuide?: boolean;
   performanceMode?: boolean;
   initialMode?: InputMode;
+  initialEnglish?: boolean;
   initialAuxMode?: AuxPage;
   symbolRows?: readonly (readonly unknown[])[] | undefined;
   // 组件设置中的毫秒数和推幅百分比，初始化时校验并限制范围。
@@ -187,6 +190,30 @@ const defaults = {
 };
 const symbolPage = (name: InputMode): name is SymbolPage => name === 'symbols' || name === 'symbols2';
 const codes: readonly KeyCode[] = ['KeyA','KeyD','KeyG','KeyJ','KeyM','KeyP','KeyT','KeyW'];
+const groups = ['ABC','DEF','GHI','JKL','MNO','PQRS','TUV','WXYZ'] as const;
+// 从正上方沿顺时针排布，两侧从上往下均按字母顺序排列。
+const letterWheels = new Map<string, string[]>(
+  groups.map(group => [group, [...group.toLowerCase(), ...[...group].reverse()]])
+);
+
+const turn = 2 * Math.PI;
+
+// 主轮盘的第一个键居中朝上。字母盘正上方是大小写的分界线，每个字母占等宽扇区。
+export function entryAngle(slot: number, letters = '') {
+  return letters ? (slot + .5) * turn / (2 * letters.length) : slot * turn / 8;
+}
+
+export function entrySlot(x: number, y: number, letters = '', previous: number | null = null) {
+  const count = letters ? letters.length * 2 : 8;
+  const angle = Math.atan2(x,y) * count / turn - (letters ? .5 : 0);
+  // 跨过边界约 5 度才切换，防止手部微动改变选区。轻推中心键 8 不参与角度计算。
+  if (previous !== null && previous < count) {
+    const delta = (angle - previous + count * 2.5) % count - count / 2;
+    if (Math.abs(delta) < .5 + count * 5 / 360) return previous;
+  }
+  return Math.floor(angle + count + .5) % count;
+}
+
 const keyAction = (code: KeyCode): InputAction => ({ kind:'key', code, shift:false });
 const duration = (value: unknown, min: number, max: number, fallback: number) => typeof value === 'number' && Number.isFinite(value)
   ? Math.max(min, Math.min(max, Math.round(value))) : fallback;
@@ -196,7 +223,7 @@ const axisRatio = (value: unknown, min: number, max: number, fallback: number) =
 export function createInput({
   draw, act, assist, slice, pulse = () => {}, swapSticks = false, swapButtons = false, modeMs: modeDelay, sendMs: sendDelay,
   leftInnerPct, leftOuterPct, rightInnerPct, rightOuterPct,
-  initialMode = 't9', candidateBar = false, instantSend = false,
+  initialMode = 't9', initialEnglish = false, candidateBar = false, instantSend = false,
   auxiliaryPad = false, initialAuxMode = 'symbols', splitGrips = false, voice, symbolRows, copy, copyMs: copyDelay,
   setSetting, dark = false, showKeyGuide = true, performanceMode = false, clock = systemClock.now
 }: InputOptions) {
@@ -225,6 +252,7 @@ export function createInput({
   let dual = auxiliaryPad && !candidateBar;
   let rightOnly = candidateBar && swapSticks;
   let mode: InputMode = !dual && Object.hasOwn(wheels, initialMode) ? initialMode : 't9';
+  let english = initialEnglish, letters = '';
   let auxPage: AuxPage = initialAuxMode === 'digits' || initialAuxMode === 'symbols2' ? initialAuxMode : 'symbols';
   let kb: InputKeyboard | null = null;
   let leftIndex: number | null = null, auxIndex: number | null = null, primed = false;
@@ -281,6 +309,7 @@ export function createInput({
     dual = auxiliaryPad && !candidateBar;
     rightOnly = candidateBar && swapSticks;
     mode = 't9';
+    letters = '';
     auxPage = 'symbols';
     message = '';
     if (candidateBar && !swapSticks) physicalTilt = null;
@@ -292,6 +321,11 @@ export function createInput({
   let menuHold: {start: number; short: boolean; moving: boolean} | null = null;
   let physicalTilt: number | null = null, leftRest = true, navLeft = false;
   const editing = () => !(quick || menuHold || draining);
+  function openMenu() {
+    if (stopped || !editing()) return;
+    now = clock();
+    openQuick();
+  }
   function openQuick() {
     dismiss();
     menuHold = null;
@@ -408,20 +442,59 @@ export function createInput({
   }
   // 只有当前格子能换层。滑向另一格时丢弃旧气泡，重新计算停留时间。
   function beginLayerHold(wheel: Wheel, slot: number, from: InputMode) {
-    layerHold = !composing() && symbolPage(from) && slot < 8
-      ? {wheel, slot, start:now, target:from === 'symbols2' ? 'symbols' : 'symbols2', armed:false}
-      : null;
+    layerHold = null;
+    if (slot >= 8) return;
+    let target: LayerHint['target'];
+    if (wheel === 'entry' && from === 't9' && !letters) {
+      if (slot === 0) target = english ? 'chinese' : 'english';
+      else if (slot === 7) target = 'digits';
+      else return;
+    } else if (!composing() && symbolPage(from)) {
+      target = from === 'symbols2' ? 'symbols' : 'symbols2';
+    } else return;
+    layerHold = {wheel,slot,start:now,target,armed:false};
   }
   function releaseLayer(wheel: Wheel) {
     if (layerHold?.wheel !== wheel) return null;
     const hold = layerHold;
     layerHold = null;
-    return !composing() && now-hold.start >= modeMs ? hold.target : null;
+    return now-hold.start >= modeMs ? hold.target : null;
   }
   const progress = () => sendHold ? Math.min(1,(now-sendHold.start)/sendMs) :
     triggerHold ? (triggerHold.copied ? 0 : Math.min(1,(now-triggerHold.start)/copyMs)) :
     layerHold ? Math.min(1,(now-layerHold.start)/modeMs) : 0;
   function notice(text: string) { message = text; until = now + 1350; }
+  const finishSpelling = '请先确认候选词或取消拼音';
+  // 词库服务启用时，前一次拼音按键可能还在等待宿主回执。
+  const spellingBusy = () => composing() || keyUntil > clock();
+  function applyLayer(target: LayerHint['target']) {
+    if (spellingBusy()) return notice(finishSpelling);
+    dismiss();
+    message = '';
+    letters = '';
+    if (target === 'english' || target === 'chinese') {
+      english = target === 'english';
+      mode = 't9';
+    } else if (dual) auxPage = target;
+    else mode = target;
+  }
+  function selectLayer(target: LayerHint['target']) {
+    if (stopped || !editing() || !ready() || !bound) return;
+    now = clock();
+    cancel();
+    applyLayer(target);
+    paint();
+  }
+  function toggleLanguage() {
+    selectLayer(english ? 'chinese' : 'english');
+    return english;
+  }
+  function nextLayer() {
+    if (mode === 'symbols' || mode === 'symbols2') selectLayer(mode === 'symbols' ? 'symbols2' : 'symbols');
+  }
+  function openDigits() {
+    selectLayer('digits');
+  }
   function copyDraft() {
     if (!triggerHold) return;
     triggerHold.copied = true;
@@ -461,17 +534,28 @@ export function createInput({
         `按住${gripName} ${sendMs/1000} 秒 · 提前松开取消`;
     }
     if (!bound) return '左摇杆未绑定，请检查 SteamVR 控制器设置';
-    if (mode === 't9' && leftIndex === 7) {
-      if (composing()) return '请先确认候选词或取消拼音';
-      const short = !dual || auxPage === 'digits' ? '符号' : '数字';
-      return `短拨切换到${short} · 长按进入${auxPage === 'symbols2' ? '第一层' : '第二层'}`;
+    if (letters) {
+      if (leftIndex === 8) return '回中返回字母组';
+      const letter = leftIndex == null ? '' : letterWheels.get(letters)?.[leftIndex];
+      return letter ? `回中输入 ${letter}` : '左侧大写 · 右侧小写';
     }
-    if (leftIndex != null) return leftIndex === 8 ? (mode === 't9' ? '回中输入 5' : '回中返回拼音') : `回中输入 ${wheels[mode][leftIndex]}   ·   ${cancelKey} 取消`;
+    if (mode === 't9' && leftIndex === 7) {
+      if (spellingBusy()) return finishSpelling;
+      const short = !dual || auxPage === 'digits' ? '符号' : '数字';
+      return short === '数字' ? '回中切换到数字' : '短拨进入符号 · 长按进入数字';
+    }
+    if (mode === 't9' && leftIndex === 0) {
+      if (spellingBusy()) return layerHold?.armed ? finishSpelling : '回中输入 2';
+      return english ? '短拨选择 ABC · 长按切回中文' : '短拨输入 2 · 长按切换英文';
+    }
+    if (mode === 't9' && english && leftIndex != null) return '回中选择字母组';
+    if (leftIndex != null) return leftIndex === 8 ? (mode === 't9' ? '回中输入 5' : '回中返回主盘') : `回中输入 ${wheels[mode][leftIndex]}   ·   ${cancelKey} 取消`;
     if (auxMode !== 'candidates' && auxIndex != null) return `回中输入 ${wheels[auxMode][auxIndex]}   ·   ${cancelKey} 取消`;
     if (loading) return '正在加载候选词…';
     if (message) return message;
     if (mode === 'digits') return `${prevKey} 输入 9   ·   ${nextKey} 输入 0   ·   左扳机返回`;
     if (symbolPage(mode)) return '短拨输入符号 · 长按换层 · 右扳机切换到数字';
+    if (english) return '选择字母组 · 长按 ABC 切回中文';
     if (predicting()) return `联想 · ${prevKey} / ${nextKey} 选词 · 右扳机上屏 · ${cancelKey} 收起`;
     if (composing() && candidateBar) return `${prevKey} / ${nextKey} 逐词选择   ·   右扳机确认`;
     if (composing()) return `${swapSticks ? '左杆' : '右杆'}选词   ·   右扳机确认   ·   ${prevKey} / ${nextKey} 翻页`;
@@ -489,20 +573,20 @@ export function createInput({
     // 练习页保留完整操作提示，头显仅显示需要当下处理的信息。
     const help = hint(auxMode);
     const needsAttention = !ready() || !bound || sendHold || loading || message ||
-      (mode === 't9' && leftIndex === 7 && !layerHold?.armed);
+      (mode === 't9' && !letters && leftIndex === 7 && !layerHold?.armed);
     const feedback = needsAttention ? help :
       mode === 'digits' ? `${prevKey} 输入 9　 ${nextKey} 输入 0` : '';
     const picked = current()[cursor];
     const reading = picked && 'extra' in picked ? picked.pinyin : page === 0 && cursor === 0 ? spelling : undefined;
     const index = auxMode === 'candidates' ? (list.length ? cursor : null) : auxIndex;
-    const layerHint = layerHold?.armed ? {wheel:layerHold.wheel,slot:layerHold.slot,target:layerHold.target} : null;
-    draw({mode,auxMode,dark,showKeyGuide,quick:quick && {...quick,guide:help,showKeyGuide,candidateBar,performanceMode,showTyping:kb?.settings?.showTyping !== false,
+    const layerHint = layerHold?.armed && !spellingBusy() ? {wheel:layerHold.wheel,slot:layerHold.slot,target:layerHold.target} : null;
+    draw({mode,english,letters,auxMode,dark,showKeyGuide,quick:quick && {...quick,guide:help,showKeyGuide,candidateBar,performanceMode,showTyping:kb?.settings?.showTyping !== false,
       autoSend:kb?.settings?.autoSend === true},layerHint,layerWheel:layerHold?.wheel,copyNote:message === copyNote ? copyNote : '',
       swapSticks,swapButtons,candidateBar,instantSend,rightAnalog,rightDeclared,
       splitGrips,voicePhase,dictation:kb?.dictating ? kb.dictation ?? '' : '',
       innerPending: centerAt != null && leftIndex == null,
       heldKeys: Array.from(held, id => id.replace('/', '-')),
-      left:wheels[mode],center:mode === 't9' ? '5' : '返回',leftIndex,
+      left:letterWheels.get(letters) ?? wheels[mode],center:mode === 't9' && !letters ? '5' : '返回',leftIndex,
       right:list,rightIndex:index,page:page+1,more:more(),text:kb?.text ?? '',caret:kb?.caret ?? 0,
       prediction:predicting(),composition:reading || kb?.composition || '',
       hint:candidateBar && !predicting() ? feedback : help,feedback,ready:!!ready(),progress:lastProgress,
@@ -548,6 +632,7 @@ export function createInput({
     } else held.clear();
     rightHeld = rightBlocked = confirmedWhileHeld = false;
     mode = 't9';
+    letters = '';
     auxPage = 'symbols';
     message = '';
     paint();
@@ -555,7 +640,7 @@ export function createInput({
   // 原生候选立即可用。用户已移动摇杆、翻页、开始输入或更换服务后，忽略迟到的结果。
   function propose(state: InputKeyboard, inserted: boolean) {
     const service = assist?.state;
-    if (!assist || !service || voicePhase || !editing() || mode !== 't9' || !bound ||
+    if (!assist || !service || english || voicePhase || !editing() || mode !== 't9' || !bound ||
         leftIndex !== null || (rightHeld && !confirmedWhileHeld) || centerAt !== null || entryHeld || triggerHold || sendHold) return;
     const query = requestFor(state, service);
     if (!query || (!query.code && (!inserted || keyUntil > clock() || auxPage !== 'symbols'))) return;
@@ -565,7 +650,7 @@ export function createInput({
     const settled = () => { if (id === requestId) predictionUntil = 0; };
     const apply = (reply: unknown) => {
       settled();
-      if (stopped || id !== requestId || clock() > deadline || !bound || !editing() ||
+      if (stopped || english || id !== requestId || clock() > deadline || !bound || !editing() ||
           !ready() || mode !== 't9' || loading || page || cursor || leftIndex !== null || (rightHeld && !confirmedWhileHeld) ||
           centerAt !== null || entryHeld || triggerHold || sendHold || !assist.state ||
           !validReply(reply, query, assist.state)) return;
@@ -632,13 +717,21 @@ export function createInput({
       }
       const inserted = !!state && !!kb && sameMode(kb, state) && state.text.length > kb.text.length &&
         state.text.startsWith(kb.text);
+      // 宿主可能迟一帧才返回拼音，先收起字母盘，让扳机和摇杆继续处理原候选。
+      if (english && (state?.composition || state?.candidates?.length)) {
+        cancel();
+        english = false;
+        letters = '';
+        mode = 't9';
+      }
       resetChoices(state);
       kb = state;
       if (state && !blocked) propose(state, inserted);
     } else kb = state;
     if (composing() || predicting()) {
       auxPage = 'symbols';
-      layerHold = null;
+      // 拼音输入期间仍区分短按 ABC 与长按切换，避免误追加一个 2。
+      if (layerHold?.target !== 'english' && layerHold?.target !== 'chinese' && layerHold?.target !== 'digits') layerHold = null;
     }
     if (quick || menuHold) paint();
     else if (voicePhase && kb?.status === 'ready' && !kb?.settings?.pinMessage) paint();
@@ -648,6 +741,7 @@ export function createInput({
 
   function action(a: InputAction, choice?: Choice, replace = false) {
     if (!ready() || stopped || !editing()) return;
+    if (a.kind === 'text' || a.kind === 'send') letters = '';
     const service = assist?.state;
     const entering = service && a.kind === 'key' && /^Key[ADGJMPTW]$/.test(a.code);
     if (!entering) {
@@ -718,6 +812,16 @@ export function createInput({
   }
   function commit(i: number, hand: Hand = entryHand) {
     dismiss();
+    if (letters) {
+      if (i === 8) letters = '';
+      else {
+        const letter = letterWheels.get(letters)?.[i];
+        if (!letter) return;
+        action({kind:'text',text:letter});
+      }
+      pulse(hand);
+      return;
+    }
     const label = wheels[mode][i];
     if (i === 8 && mode !== 't9') mode = 't9';
     else if (mode !== 't9') {
@@ -725,13 +829,17 @@ export function createInput({
       if (symbolPage(mode)) mode = 't9';
       action({kind:'text',text:label});
     } else if (i === 7) {
-      if (composing()) notice('请先确认候选词或取消拼音');
+      if (spellingBusy()) notice(finishSpelling);
       else if (dual) auxPage = auxPage === 'digits' ? 'symbols' : 'digits';
       else mode = 'symbols';
     } else {
-      const code = codes[Number(i === 8 ? '5' : label)-2];
-      if (!code) return;
-      action(keyAction(code));
+      const key = Number(i === 8 ? '5' : label)-2;
+      if (english) letters = groups[key] ?? '';
+      else {
+        const code = codes[key];
+        if (!code) return;
+        action(keyAction(code));
+      }
     }
     pulse(hand);
   }
@@ -740,8 +848,7 @@ export function createInput({
     dismiss();
     leftIndex = index;
     blockRight();
-    const source = mode === 't9' && index === 7 ? (dual && auxPage === 'symbols2' ? 'symbols2' : 'symbols') : mode;
-    beginLayerHold('entry', index, source);
+    beginLayerHold('entry', index, mode);
     message = '';
     paint();
   }
@@ -751,11 +858,8 @@ export function createInput({
     centerAt = null;
     if (picked != null && !sendHold) {
       const target = releaseLayer('entry');
-      if (target) {
-        dismiss();
-        if (dual) auxPage = target;
-        else mode = target;
-      } else commit(picked);
+      if (target) applyLayer(target);
+      else commit(picked);
       paint();
     }
   }
@@ -845,11 +949,7 @@ export function createInput({
       return;
     }
     centerAt = null;
-    const angle = (Math.atan2(x,y)*4/Math.PI+8)%8;
-    let idx = Math.round(angle)%8;
-    // 扇区交界处留出约 5 度，防止轻微抖动切换选区。
-    if (leftIndex != null && leftIndex < 8 && Math.abs((angle-leftIndex+12)%8-4) < .61) idx = leftIndex;
-    mark(idx);
+    mark(entrySlot(x,y,letters,leftIndex));
   }
   function entryTilt(slot: number | null) {
     if (slot !== null && (!Number.isInteger(slot) || slot < 0 || slot > 7)) return;
@@ -859,7 +959,10 @@ export function createInput({
       centerEntry();
       return;
     }
-    if (bound && primed && !sendHold && !triggerHold) mark(slot);
+    if (bound && primed && !sendHold && !triggerHold) {
+      const angle = entryAngle(slot);
+      mark(entrySlot(Math.sin(angle),Math.cos(angle),letters));
+    }
   }
   function tilt(slot: number | null) {
     const auxMode = auxiliary();
@@ -869,7 +972,7 @@ export function createInput({
       auxIndex = null;
       // 候选只移动光标。仅标点和数字在松杆时直接写入。
       const target = releaseLayer('choices');
-      if (target) auxPage = target;
+      if (target) applyLayer(target);
       else if (auxMode !== 'candidates' && i != null && !sendHold) {
         const text = wheels[auxMode][i];
         if (text === undefined) return;
@@ -950,7 +1053,7 @@ export function createInput({
     if (!bound || !primed || !leftReady() || entryHeld ||
         composing() || leftIndex != null || rightHeld || mode !== 't9') {
       if (composing()) notice('请先确认候选词或取消拼音');
-      else if (mode !== 't9') notice('短按左扳机返回拼音盘后再发送');
+      else if (mode !== 't9') notice('短按左扳机返回主盘后再发送');
       else notice(candidateBar ? '请让打字摇杆回中后再发送' : '请让两个摇杆回中后再发送');
       return;
     }
@@ -972,6 +1075,7 @@ export function createInput({
       cursor = 0;
       if (predicting()) dismiss();
       else if (moving) notice('已取消本次操作');
+      else if (letters) letters = '';
       else if (mode !== 't9') mode = 't9';
       else if (auxiliary() === 'digits' || auxiliary() === 'symbols2') auxPage = 'symbols';
       else if ((kb?.composition || keyUntil > clock()) && kb?.pack?.schema === 't9_pinyin') action(keyAction('Delete'));
@@ -1064,5 +1168,5 @@ export function createInput({
     version++;
     held.clear();
   }
-  return {update,refreshAssist,left,right,rightBinding,signal,tick,binding,suspend,dispose,point,setKeyGuide,setCandidateBar,setPerformanceMode};
+  return {update,refreshAssist,left,right,rightBinding,signal,tick,binding,suspend,dispose,point,nextLayer,openMenu,toggleLanguage,openDigits,setKeyGuide,setCandidateBar,setPerformanceMode};
 }

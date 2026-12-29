@@ -2,9 +2,9 @@ import type { HudModel, LayerHint, QuickModel } from './input.ts';
 import { isRecord } from './types.ts';
 
 // 面板状态和画布消息都要经过进程边界。字段名只存一份，校验时不复制文本和候选列表。
-const flags = ['dark', 'showKeyGuide', 'swapSticks', 'swapButtons', 'candidateBar', 'instantSend',
+const flags = ['english', 'dark', 'showKeyGuide', 'swapSticks', 'swapButtons', 'candidateBar', 'instantSend',
   'rightAnalog', 'splitGrips', 'innerPending', 'more', 'ready'] as const satisfies readonly (keyof HudModel)[];
-const texts = ['copyNote', 'dictation', 'center', 'text', 'composition', 'hint', 'feedback',
+const texts = ['letters', 'copyNote', 'dictation', 'center', 'text', 'composition', 'hint', 'feedback',
   'selected'] as const satisfies readonly (keyof HudModel)[];
 
 function integer(value: unknown, max: number): boolean {
@@ -23,7 +23,10 @@ function isWheel(value: unknown): boolean {
 
 function isLayerHint(value: unknown): value is LayerHint {
   return isRecord(value) && isWheel(value['wheel']) && integer(value['slot'], 7) &&
-    (value['target'] === 'symbols' || value['target'] === 'symbols2');
+    (value['target'] === 'symbols' || value['target'] === 'symbols2' ||
+      (value['wheel'] === 'entry' &&
+        ((value['slot'] === 0 && (value['target'] === 'english' || value['target'] === 'chinese')) ||
+          (value['slot'] === 7 && value['target'] === 'digits'))));
 }
 
 export function isQuickModel(value: unknown): value is QuickModel {
@@ -40,6 +43,11 @@ export function isHudModel(value: unknown): value is HudModel {
   for (const key of flags) if (typeof value[key] !== 'boolean') return false;
   for (const key of texts) if (typeof value[key] !== 'string') return false;
   const mode = value['mode'], aux = value['auxMode'], voice = value['voicePhase'];
+  const letters = value['letters'], left = value['left'], index = value['leftIndex'];
+  if (letters && (mode !== 't9' || !value['english'] || typeof letters !== 'string' ||
+      !/^(?:ABC|DEF|GHI|JKL|MNO|PQRS|TUV|WXYZ)$/.test(letters) ||
+      !Array.isArray(left) || left.length !== 2 * letters.length ||
+      (index !== null && index !== 8 && !integer(index, left.length - 1)))) return false;
   const page = value['page'], progress = value['progress'];
   // 八个扇区编号 0–7，打字盘的轻推中心为 8。每页最多八个候选词。
   return (mode === 't9' || mode === 'symbols' || mode === 'symbols2' || mode === 'digits') &&

@@ -5,8 +5,8 @@
     "en": "Ayanoo T9 IME"
   },
   "description": {
-    "zh-Hans": "拨动摇杆，回中输入拼音。选好词后，按右扳机上屏。长按 B 打开快捷设置。交换 AB 和 XY 后，改为长按 Y。修改本页设置后，点右上角的 ✓ 保存。",
-    "en": "Type Pinyin with a thumbstick. Choose a word with the other stick or the face buttons in single-wheel mode, then press the right trigger to confirm."
+    "zh-Hans": "回中输入拼音，右扳机确认候选词。长拨 ABC 切换中英文，长拨左上角进入数字盘。长按 B 打开快捷设置，交换 AB 和 XY 后改用 Y。修改本页设置后，点右上角的 ✓ 保存。",
+    "en": "Type Pinyin with a thumbstick and confirm with the right trigger. Hold on ABC and release to switch languages. In English, select a group and then a letter. Hold the upper-left sector for numbers."
   },
   "version": "1.0.2",
   "author": "aoipobaizhi",
@@ -212,7 +212,7 @@
           "modeMs": {
             "type": "number",
             "meta": {
-              "description": "长按切换符号层（毫秒）",
+              "description": "长按切换语言、数字和符号层（毫秒）",
               "role": "slider",
               "min": 350,
               "max": 1200,

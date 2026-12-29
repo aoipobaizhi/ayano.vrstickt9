@@ -2,7 +2,7 @@
 
 ![Ayanoo](ayano.vrstickt9/icon.svg)
 
-用 VR 手柄在 FoxPanel 中输入拼音。拨动摇杆选择字母组，松杆回中录入，再用右扳机确认候选词。支持单轮盘和双轮盘两种模式。
+用 VR 手柄在 FoxPanel 中输入中文和英文。中文回中录入拼音，按右扳机确认候选词。长拨打字盘正上方的 **ABC**，看到「英文」气泡后回中，先选字母组，再选字母。单轮盘和双轮盘都能用同一只手输入英文。
 
 [🏠 FoxPanel 仓库](https://github.com/konkon-lab/FoxPanel) · [手柄操作与设置](ayano.vrstickt9/README.md) · [输入增强说明](ayano.inputassist/README.md) · [组件清单](ayano.vrstickt9/component.json) · [SteamVR 绑定](ayano.vrstickt9/vr/)
 
@@ -17,7 +17,7 @@ npm ci --ignore-scripts
 npm run build
 ```
 
-在浏览器打开生成的 `dist/VRStick-Quest.html`，按数字键 `64426` 试打“你好”，按空格确认候选词。练习页使用示例词库，可以离线运行。打开 `dist/VRStick-Quest-Assist.html` 可试用联想、学习和词库。练习记录只保存在内存中，刷新页面即清空。
+在浏览器打开生成的 `dist/VRStick-Quest.html`，按数字键 `64426` 试打“你好”，按空格确认候选词。也可以用鼠标点击轮盘、语言切换按钮和按键图标。练习页使用示例词库，可以离线运行。打开 `dist/VRStick-Quest-Assist.html` 可试用联想、学习和词库。练习记录只保存在内存中，刷新页面即清空。
 
 ## 安装到 FoxPanel
 
@@ -39,7 +39,9 @@ npm run build
 
 输入增强在 `<FoxPanel 数据目录>/ayano.inputassist/` 下保存 `habits.sqlite3` 与 `lexicons.sqlite3`。仅在需要时通过本机服务传输编码、最多四个相邻汉字，学习成功确认的词时另传该词。词库站点只收到对公开数据文件的请求，搜索在本机完成。关闭学习不会清空记录。停用插件或服务不可用时面板保留原生候选。
 
-旧一体版数据位于九键目录，安装新包不会主动复制。需要沿用时，先完全退出 FoxPanel，在首次启用增强组件前用 Node.js 24 在源码目录执行下面的命令。自定义数据目录请替换为实际位置。
+**升级时保留词库。** FoxPanel 自带的九宫格拼音继续使用原词库。已在使用独立「Ayanoo 输入增强」的用户可直接更新九键，无需重新导入。英文直接写入正文，不参与中文词频学习。
+
+旧一体试用版的自选词和学习记录位于九键目录，安装新包不会主动复制。需要沿用时，先完全退出 FoxPanel，在首次启用增强组件前用 Node.js 24 在源码目录执行下面的命令。自定义数据目录请替换为实际位置。
 
 ```powershell
 node tools/migrate-legacy.ts "$env:APPDATA\FoxPanel"

@@ -73,14 +73,16 @@ function simulate(t: TestContext, config: Partial<Config>, draft: Partial<InputK
   t.mock.method(performance, 'now', () => now);
   const host = mountAxes(config, draft);
   t.after(host.stop);
-  function tick(ly = 0, ry = 0, active = host.sets.at(-1)) {
+  function tick(ly = 0, ry = 0, active = host.sets.at(-1), lx = 0, rx = 0) {
     now += 100;
     // 只返回组件请求的动作集，切换时可以模拟上一帧迟到的轴数据。
     const samples: Samples = {};
     assert.ok(active);
     for (const { name } of active) {
       for (const hand of required(axes[name], name)) {
-        samples[stick(name, hand)] = { [hand]: { bound: true, x: 0, y: hand === 'left' ? ly : ry } };
+        samples[stick(name, hand)] = {
+          [hand]: { bound: true, x: hand === 'left' ? lx : rx, y: hand === 'left' ? ly : ry },
+        };
       }
     }
     host.tracking(samples);
@@ -93,6 +95,39 @@ function simulate(t: TestContext, config: Partial<Config>, draft: Partial<InputK
 }
 
 const blocked = (name: string) => ({ name, block: true });
+for (const swapSticks of [false, true]) {
+  test((swapSticks ? '右' : '左') + '手单轮盘以实际动作集切换英文，轻推选 JKL，按扇区方向输入大小写', (t) => {
+    const { tick, sets, actions, view } = simulate(t, { swapSticks, candidateBar: true, modeMs: 600 });
+    const point = (degrees: number, strength = 1) => {
+      const theta = degrees * Math.PI / 180;
+      const x = Math.sin(theta) * strength;
+      const y = Math.cos(theta) * strength;
+      if (swapSticks) tick(0, y, undefined, 0, x);
+      else tick(y, 0, undefined, x);
+    };
+    tick();
+    for (let i = 0; i < 7; i++) point(0);
+    assert.equal(view().layerHint?.target, 'english');
+    tick();
+    assert.equal(view().english, true);
+    for (let i = 0; i < 3; i++) point(90, .42);
+    assert.equal(view().leftIndex, 8);
+    tick();
+    assert.equal(view().letters, 'JKL');
+    point(270);
+    assert.equal(view().leftIndex, 4);
+    tick();
+    point(225);
+    tick();
+    assert.equal(view().letters, 'PQRS');
+    point(157.5);
+    assert.equal(view().leftIndex, 3);
+    tick();
+    assert.deepEqual(actions, [{ kind: 'text', text: 'K' }, { kind: 'text', text: 's' }]);
+    assert.deepEqual(sets, [[blocked(swapSticks ? right : left)]]);
+  });
+}
+
 test('单轮盘模式用右手打字时仅在快捷设置中接管左杆，游戏中推住的左杆须先回中', (t) => {
   const { sets, pulses, actions, tick, b, view } = simulate(t, { candidateBar: true, swapSticks: true });
   tick(-1);

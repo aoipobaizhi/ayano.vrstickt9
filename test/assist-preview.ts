@@ -81,6 +81,15 @@ try {
   type('Space');
   await step();
   check(text('draft') === '星狐小窝', '自选词应只插入一次');
+  byId('language').click();
+  await enter('24');
+  check(text('draft') === '星狐小窝C' && !text('composition'), '英文应直接插入，不触发拼音联想');
+  byId('language').click();
+  await enter('946448942696');
+  check(text('strip').includes('星狐小窝'), '切回中文后必须保留自选词');
+  type('Space');
+  await step();
+  check(text('draft') === '星狐小窝C星狐小窝', '混输后自选词应能正常上屏');
   reset.click();
   byId('open-assist').click();
   for (const field of ['context', 'learning', 'lexicons']) byId('assist-' + field).click();

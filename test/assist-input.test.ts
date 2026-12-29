@@ -164,8 +164,8 @@ test('短按取消收起联想后不显示无操作提示，下一次扳机恢�
   assert.deepEqual(app.actions, [{ kind: 'text', text: ' ' }]);
 });
 
-test('切换、继续输入、超时、移动光标、断连和退格后不接受旧联想', async () => {
-  for (const reason of ['新输入', '超时', '断连', '退格', '切换', '光标']) {
+test('切换语言、继续输入、超时、移动光标、断连和退格后不接受旧联想', async () => {
+  for (const reason of ['新输入', '超时', '断连', '退格', '切换', '光标', '英文']) {
     const wait = deferred();
     const state: AssistState = { protocol: 1, revision: 'current', learning: true, lexicons: true, context: true };
     const app = setup({ assist: { state, query: () => wait.promise, confirm() {} } });
@@ -175,11 +175,66 @@ test('切换、继续输入、超时、移动光标、断连和退格后不接�
     if (reason === '断连') app.flow.binding(false);
     if (reason === '退格') app.tap('right', 'low');
     if (reason === '切换') app.flow.refreshAssist();
+    if (reason === '英文') assert.equal(app.flow.toggleLanguage(), true);
     if (reason === '光标') app.update('等我', { caret: 1 });
     wait.resolve({ revision: 'current', words: ['一下'], prefer: [], extra: [] });
     await settle();
     assert.equal(app.view().prediction, false, reason);
     assert.equal(app.actions.length, reason === '新输入' || reason === '退格' ? 1 : 0);
+  }
+});
+
+test('词库等待拼音回执时，长按 ABC 和左上键不会提前换层，也不会追加编码', () => {
+  const { flow, actions, update, view, advance } = setup({ candidateBar: true });
+  flow.left(1, 0);
+  flow.left(0, 0);
+  flow.left(0, 1);
+  advance(650);
+  assert.equal(view().layerHint, null);
+  flow.left(0, 0);
+  assert.equal(view().english, false);
+  flow.left(-1, 1);
+  advance(650);
+  flow.left(0, 0);
+  assert.equal(view().mode, 't9');
+  assert.deepEqual(actions, [{ kind: 'key', code: 'KeyM', shift: false }]);
+  update('', { composition: 'm', candidates: words('吗') });
+  assert.equal(flow.toggleLanguage(), false);
+  update('');
+  assert.equal(flow.toggleLanguage(), true);
+});
+
+test('英文直接写入，不请求词库也不学习，切回中文仍按原协议排序、学习和联想', async () => {
+  for (const candidateBar of [false, true]) {
+    const { flow, actions, update, view, trigger, queries, confirmations } = setup({ candidateBar });
+    update('等我');
+    await settle();
+    assert.equal(view().prediction, true);
+    assert.equal(flow.toggleLanguage(), true);
+    assert.equal(view().prediction, false);
+    const requests = queries.length;
+    flow.left(0, 1);
+    flow.left(0, 0);
+    flow.left(1, 0);
+    flow.left(0, 0);
+    assert.deepEqual(actions, [{ kind: 'text', text: 'b' }]);
+    update('等我b');
+    flow.refreshAssist();
+    await settle();
+    assert.equal(queries.length, requests);
+    assert.deepEqual(confirmations, []);
+    assert.equal(view().prediction, false);
+    assert.equal(flow.toggleLanguage(), false);
+    update('等我b帮我打开', { composition: 'deng', candidates: words('等', '登', '邓', '灯') });
+    await settle();
+    assert.equal(view().selected, '灯');
+    assert.equal(flow.toggleLanguage(), false);
+    trigger();
+    assert.deepEqual(actions.at(-1), { kind: 'select', index: 26 });
+    update('等我b帮我打开灯');
+    await settle();
+    assert.deepEqual(confirmations, [{ revision: 'initial', code: '3364', left: '帮我打开', word: '灯' }]);
+    assert.deepEqual(queries.at(-1), { revision: 'initial', code: '', left: '我打开灯' });
   }
 });
 

@@ -33,6 +33,10 @@
   .brand{font-size:24px;font-weight:630;letter-spacing:-.02em;gap:11px;line-height:1;white-space:nowrap}
   .brand svg{width:106px;height:33px}
   #quick-key{margin-right:auto;margin-left:10px;user-select:none;touch-action:none;font-size:14px}
+  #language{font-size:14px;padding:5px 10px;gap:5px;border:1px solid var(--line);border-radius:9px;letter-spacing:.02em}
+  #language span{opacity:.52}
+  #language[aria-pressed=false] span:first-child,#language[aria-pressed=true] span:last-child{opacity:1;font-weight:650}
+  #language:disabled{opacity:.45;cursor:default}
   #quick-key kbd{display:grid;place-items:center;width:22px;height:22px;background:var(--keycap);
     color:var(--keytext);border-radius:50%;font:inherit;font-size:13px;font-weight:600}
   #quick-key:is(.held,[aria-expanded=true]) kbd{background:var(--keytext);color:var(--keycap)}
@@ -85,7 +89,10 @@
     #demo{width:100%;font-size:14px}
     #scale span,#clear span{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
   }
-  @media(max-width:680px){#quick-key span{display:none}}
+  @media(max-width:840px){#quick-key span{display:none}nav{gap:8px}}
+  @media(max-width:615px){.brand{font-size:0;gap:0}.highlight label span{display:none}}
+  @media(max-width:480px){nav{padding-inline:10px}.highlight{padding-left:6px}#language{font-size:13px;padding:4px 6px}}
+  @media(max-width:415px){.brand{display:none}}
   @media(max-width:555px){
     .controls{gap:5px 12px}
     .controls button{gap:3px}
@@ -108,6 +115,7 @@
   <button type="button" id="quick-key" aria-expanded="false">
     <kbd>B</kbd><span>长按打开设置</span>
   </button>
+  <button type="button" id="language" aria-label="英文输入" aria-pressed="false" title="切换中英文，也可以长按 ABC"><span>中</span> / <span>En</span></button>
   <div class="switch">
     <button id="scene" aria-pressed="true">头显预览</button>
     <button id="practice" aria-pressed="false">按键练习</button>
@@ -134,7 +142,7 @@
     <button id="bar" aria-pressed="false" title="切换到单轮盘模式，用 X / Y 逐词选择，按右扳机确认">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 8-4 4 4 4m12-8 4 4-4 4M2 12h20"/></svg>单轮盘模式
     </button>
-    <button id="swap" aria-pressed="true" title="右摇杆输入拼音，左摇杆选词或输入符号、数字。关闭后，两个摇杆的功能互换。">
+    <button id="swap" aria-pressed="true" title="右摇杆打字，左摇杆选词或输入符号、数字。关闭后，两个摇杆的功能互换。">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>右手打字
     </button>
     <button id="swap-buttons" aria-pressed="false" title="选词时用 X / Y 翻页。A 退格，B 取消，长按 B 打开快捷设置。">

@@ -38,6 +38,8 @@ export function menuState(overrides: Partial<QuickModel>): QuickModel {
 export function hudState(overrides: Partial<HudModel>): HudModel {
   return {
     mode: 't9',
+    english: false,
+    letters: '',
     auxMode: 'candidates',
     left: [...'23698741'],
     center: '5',

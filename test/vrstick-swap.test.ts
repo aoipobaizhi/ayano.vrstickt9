@@ -199,9 +199,9 @@ test('模式长按阈值可调，交换后由右杆停留触发，左扳机返�
     assert.deepEqual(pulses, ['right']);
     tilt(null, 10 + expected);
     assert.ok(!view().layerHint);
-    assert.equal(view().mode, 'symbols2');
+    assert.equal(view().mode, 'digits');
     key('left', 'trigger', true, 20 + expected);
-    assert.equal(view().mode, 'symbols2');
+    assert.equal(view().mode, 'digits');
     key('left', 'trigger', false, 50 + expected);
     assert.equal(view().mode, 't9');
     assert.equal(pulses.at(-1), 'left');

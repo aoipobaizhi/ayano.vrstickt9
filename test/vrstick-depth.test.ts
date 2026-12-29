@@ -82,6 +82,19 @@ function fixture(config: Partial<Config> = {}) {
   };
 }
 
+test('数字、中英文气泡在同一张纹理中各占一个方块，避开右侧菜单', () => {
+  const { layer, notify, step, state, vm, depth } = fixture();
+  notify('ready');
+  state.shown = true;
+  for (const [i, target] of (['digits', 'english', 'chinese'] as const).entries()) {
+    vm.layerHint = hint('entry', target);
+    step(i);
+    assert.ok(layer().shown);
+    assert.deepEqual(layer().bounds, [0, (i + 2) * 140 / 716, 0.14, (i + 3) * 140 / 716]);
+  }
+  depth.dispose();
+});
+
 test('独立画布按纹理回执和实际显隐接管提示，第一层在上、第二层在下', () => {
   const { opened, layer, notify, step, state, vm, calls, depth, closed } = fixture();
   assert.deepEqual(opened, [['canvas.js', { width: 1000, height: 716, scale: 1, fps: 60 }]]);
@@ -100,12 +113,12 @@ test('独立画布按纹理回执和实际显隐接管提示，第一层在上�
   assert.equal(step(3), false);
   assert.equal(layer().shown, true);
   assert.ok(required(layer().sort) > 20);
-  assert.deepEqual(layer().bounds, [0, 192 / 716, 0.192, 384 / 716]);
+  assert.deepEqual(layer().bounds, [0, 140 / 716, 0.14, 280 / 716]);
   state.shown = true;
   assert.equal(step(4), true);
   vm.layerHint = hint('entry', 'symbols');
   assert.equal(step(5), false);
-  assert.deepEqual(layer().bounds, [0, 0, 0.192, 192 / 716]);
+  assert.deepEqual(layer().bounds, [0, 0, 0.14, 140 / 716]);
   assert.equal(step(6), true);
   vm.layerHint = null;
   assert.equal(step(7), false);

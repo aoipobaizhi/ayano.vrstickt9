@@ -1,5 +1,6 @@
 import type { Hand, HudModel, QuickModel, AuxMode, InputMode } from './input.ts';
 import type { Hands, Layout } from './layout.ts';
+import { BUBBLE_NAMES, BUBBLE_SIZE, BUBBLE_TARGETS } from './bubbles.ts';
 
 export interface HudOptions {
   layout?: Layout;
@@ -49,6 +50,9 @@ const LABEL_SIZE = 28;
 const CANDIDATE_SIZE = 32;
 const DIGIT_SIZE = 49;
 const OUTER = 199, HUB = 62;
+// 字距固定，光标叠在两个字之间，不挤开左右的文字。
+const DRAFT_GAP = 6;
+const DRAFT_ORIGIN = 42;
 // 全角标点的字面偏在字框一侧，轮盘中按可见笔画对齐。单位为 em。
 const MARK_OFFSETS: Record<string, readonly [number, number]> = {
   '，': [.27, -.32], '。': [.29, -.30], '、': [.28, -.29],
@@ -66,26 +70,39 @@ const polar = (r: number, i: number): [number, number] => {
   return [+(r * Math.sin(a)).toFixed(2), +(-r * Math.cos(a)).toFixed(2)];
 };
 
-// 选区在相邻方向的中线之间，内边缘与轮心相接。
-function wedge(i: number) {
-  const a = i - .5, b = i + .5;
+// 方向以八分之一圈为单位。内缘始终与轮心相接。
+function wedge(a: number, b: number) {
   return `M${polar(OUTER,a)} A${OUTER} ${OUTER} 0 0 1 ${polar(OUTER,b)}
     L${polar(HUB,b)} A${HUB} ${HUB} 0 0 0 ${polar(HUB,a)} Z`;
 }
 
-// 八个方向都按实体摇杆的角度排布。两手互换时仅平移圆盘。
+// 仅切换字母盘时重算几何，复用全部节点，避免在拖动中替换命中目标。
+function arrangeWheel(group: SVGGElement, letterCount: number) {
+  const count = letterCount ? letterCount * 2 : 8;
+  const key = letterCount ? 'letters-' + count : 'radial';
+  if (group.dataset['geometry'] === key) return;
+  group.dataset['geometry'] = key;
+  const step = 8 / count;
+  group.querySelectorAll<SVGGElement>('.sector').forEach((sector, i) => {
+    sector.style.display = i < count ? '' : 'none';
+    if (i >= count) return;
+    // 主盘以正上方为首格中心，字母盘以正上方为大小写分界。
+    const start = letterCount ? i * step : i - .5;
+    const end = start + step;
+    attribute(find(sector, '.wedge'), 'd', wedge(start, end));
+    attribute(find(sector, '.tick'), 'd', `M${polar(187,end)} L${polar(letterCount ? 74 : 177,end)}`);
+  });
+}
+
 function wheel(x: number, kind: 'entry' | 'choices') {
-  const cells = Array.from({ length: 8 }, (_, i) => {
-    const [cx, cy] = polar(133, i);
-    return `<g class="sector">
-      <path class="tick" d="M${polar(187,i+.5)} L${polar(177,i+.5)}" stroke-opacity=".3" stroke-width="2"/>
-      <path class="wedge" d="${wedge(i)}"/>
-      <g transform="translate(${cx} ${cy})">
+  const cells = Array.from({ length: 8 }, () => `<g class="sector">
+      <path class="tick" stroke-opacity=".3" stroke-width="2"/>
+      <path class="wedge"/>
+      <g>
         <text class="value"></text><text class="sub" y="24"></text>
         <circle class="dot" r="4.5"/>
       </g>
-    </g>`;
-  });
+    </g>`);
   return `<g class="wheel ${kind}" transform="translate(${x} 438) scale(.9)">
     <circle r="${OUTER}" class="frost"/>
     ${cells.join('')}
@@ -269,7 +286,7 @@ function guideLabels(scope: ShadowRoot, vm: HudModel) {
   const right = vm.swapButtons ? nav : edit;
   const labels: Record<string, ActionLabel> = {
     'left-low':left[0], 'left-high':left[1], 'right-low':right[0], 'right-high':right[1],
-    'left-trigger':vm.copyNote ? '复制' : vm.mode === 't9' ? '5' : '返回',
+    'left-trigger':vm.copyNote ? '复制' : vm.mode === 't9' && !vm.letters ? '5' : '返回',
     'right-trigger':hasCode ? '确认' : isSymbols(vm.mode) ? '数字' : '空格',
     'left-grip':vm.splitGrips ? '语音' : '双握',
     'right-grip':vm.instantSend ? '发送' : '长按'
@@ -303,14 +320,14 @@ const TEMPLATE = `
     color:#000; --muted:#505050; --number:#707070;
     --panel:#e0e1e2; --keys:#f7f7f8; --core:#c5c8cb; --menu:#e0e1e2;
     --field-top:#fff; --field-bottom:#ededed; --field-edge:.88; --field-glow:rgba(255,255,255,.52);
-    --mark:#79b4ff; --marked-text:#183e76; --caret:#333;
+    --mark:#79b4ff; --marked-text:#183e76; --caret:#4579b3; --control-ink:#333;
     --switch-on:#444; --switch-off:#aaa;
   }
   svg.dark {
     color:#f6f6f6; --muted:#d4d4d4; --number:#d4d4d4;
     --panel:#333; --keys:#606060; --core:#3d3d3d; --menu:#222;
     --field-top:#414141; --field-bottom:#2c2c2c; --field-edge:.28; --field-glow:rgba(255,255,255,.24);
-    --mark:#70b0ff; --marked-text:#ecf5ff; --caret:#f6f6f6;
+    --mark:#70b0ff; --marked-text:#ecf5ff; --caret:#a6cbed; --control-ink:#f6f6f6;
     --switch-on:#808080; --switch-off:#444;
   }
   text { font-family:${FONT}; font-weight:500; dominant-baseline:central; text-anchor:middle; white-space:pre; }
@@ -339,6 +356,7 @@ const TEMPLATE = `
   .wheel > .frost { fill:var(--keys); }
   .core { fill:var(--core); }
   .wheel .tick { stroke:var(--muted); }
+  .entry[data-mode="letters"] .tick { stroke-opacity:.17; stroke-width:1.25; }
   .wheel .dot { fill:var(--number); opacity:.72; }
   .layer-timer { fill:none; stroke:var(--pending); stroke-width:4; }
   .changing-layer .hub { visibility:hidden; }
@@ -359,17 +377,19 @@ const TEMPLATE = `
   #word-mark, #voice-key[data-phase="listening"] .cap { fill:var(--mark); fill-opacity:.27; }
   #preedit, #voice-key[data-phase="listening"] .mic { color:var(--marked-text); }
   #strip path { fill:none; stroke:var(--muted); stroke-width:4; stroke-linecap:round; stroke-linejoin:round; }
-  #draft { text-anchor:start; font-size:49px; }
+  #draft { text-anchor:start; font-size:49px; letter-spacing:${DRAFT_GAP}px; }
+  #language { fill:var(--muted); font-weight:500; font-size:29px; }
   #preedit text { fill:currentColor; }
   #hint { fill:currentColor; }
   ${BUBBLE_STYLE}
-  #caret, #hold { fill:var(--caret); }
+  #caret { fill:var(--caret); }
+  #hold { fill:var(--control-ink); }
   #typing.dimmed { opacity:.26; pointer-events:none; }
   #typing.dimmed > :not(#editor), #typing.dimmed #hold, #typing.dimmed #caret,
   .hand-lost { visibility:hidden; }
   #quick > .frost { fill:var(--menu); fill-opacity:.98; }
   #quick-close path { fill:none; stroke:currentColor; stroke-width:3.6; stroke-linecap:round; }
-  #quick-close.aimed path { color:var(--caret); transform:scale(1.15); }
+  #quick-close.aimed path { color:var(--control-ink); transform:scale(1.15); }
   .quick-title { font-size:33px; font-weight:600; }
   .quick-row text { font-size:29px; text-anchor:start; fill:currentColor; }
   .quick-icon { fill:none; stroke:currentColor; stroke-width:2.7; stroke-linecap:round; stroke-linejoin:round; }
@@ -400,8 +420,9 @@ const TEMPLATE = `
   ${wheel(204,'entry')}${wheel(596,'choices')}
   <g id="editor">
     <rect id="field" x="8" width="784" y="10" height="100" rx="28" class="frost"/>
-    <text id="draft" x="42" y="59"></text>
-    <rect id="caret" x="42" y="36" width="4" height="48" rx="2"/>
+    <text id="draft" x="${DRAFT_ORIGIN + DRAFT_GAP / 2}" y="59"></text>
+    <text id="language" y="59" style="display:none">En</text>
+    <rect id="caret" x="${DRAFT_ORIGIN}" y="38" width="3.5" height="44" rx="1.75" transform="translate(-1.75 0)"/>
     <rect id="hold" x="40" y="100" height="5" rx="2.5" width="0"/>
   </g>
   <g id="strip" transform="translate(0 52)" aria-label="候选词">
@@ -475,8 +496,10 @@ function lines(node: SVGTextElement, text: string, y: number, width: number, siz
 function updateWheel(group: SVGGElement, vm: HudModel, entry: boolean) {
   const slots = entry ? vm.left : vm.right;
   const mode = entry ? vm.mode : vm.auxMode || 'candidates';
-  group.dataset['mode'] = mode;
-  const t9 = entry && mode === 't9';
+  const letterCount = entry && mode === 't9' ? vm.letters.length : 0;
+  group.dataset['mode'] = letterCount ? 'letters' : mode;
+  arrangeWheel(group, letterCount);
+  const t9 = entry && mode === 't9' && !letterCount;
   const keys = mode !== 'candidates';
   group.querySelectorAll('.sector').forEach((sector, i) => {
     const label = slots[i] || '';
@@ -485,14 +508,15 @@ function updateWheel(group: SVGGElement, vm: HudModel, entry: boolean) {
     // 长词稍向外排，给内侧较窄的扇区留白。固定字号，避免切换高亮时文字跳动。
     const rows = keys || n <= 3 ? 1 : n <= 6 ? 2 : 3;
     const radius = rows === 3 ? 141 : rows === 2 ? 137 : 133;
-    word.parentElement?.setAttribute('transform', `translate(${polar(radius, i)})`);
+    const direction = letterCount ? (i + .5) * 4 / letterCount : i;
+    word.parentElement?.setAttribute('transform', `translate(${polar(radius, direction)})`);
     sector.classList.toggle('empty', !label);
     if (keys) {
       word.replaceChildren();
       const toggle = t9 && label === '1';
       const punctuation = isSymbols(mode);
       word.classList.toggle('punctuation', punctuation || toggle);
-      const size = mode === 'digits' ? DIGIT_SIZE : punctuation ? (n > 2 ? 28 : 38) : LABEL_SIZE;
+      const size = mode === 'digits' || letterCount ? DIGIT_SIZE : punctuation ? (n > 2 ? 28 : 38) : LABEL_SIZE;
       const [dx,dy] = (Object.hasOwn(MARK_OFFSETS, label) ? MARK_OFFSETS[label] : undefined) ?? [0, 0];
       attribute(word, 'x', dx * size);
       attribute(word, 'y', t9 ? -10 : -1 + dy * size);
@@ -505,10 +529,11 @@ function updateWheel(group: SVGGElement, vm: HudModel, entry: boolean) {
       const width = rows === 3 ? (i % 4 === 0 ? 76 : 68) : rows === 2 ? 79 : 85;
       lines(word, label, -1, width, LABEL_SIZE, rows, LABEL_SIZE, rows === 3 ? LABEL_SIZE : LABEL_SIZE+2);
     }
-    fit(find<SVGTextElement>(sector, '.sub'), t9 ? label : '', 77, 20);
+    const note = t9 && label === '2' ? '2 · ' + (vm.english ? '中' : '英') : label;
+    fit(find<SVGTextElement>(sector, '.sub'), t9 ? note : '', 77, 20);
   });
   if (entry) {
-    updateHub(group, t9 ? GROUPS[5] : vm.center, t9 ? '5' : mode === 'symbols2' ? '符号 2' : '');
+    updateHub(group, letterCount ? '返回' : t9 ? GROUPS[5] : vm.center, t9 ? '5' : mode === 'symbols2' ? '符号 2' : '');
   } else {
     const title = keys ? '空格' : vm.prediction ? '联想' : '选词';
     const note = keys ? MODES[mode] : (vm.more || vm.page > 1) ? `第 ${vm.page} 页` : '';
@@ -632,11 +657,16 @@ function showDraft(draft: SVGTextElement, vm: HudModel, width: number) {
     offsetChars = place(low);
   }
   const offset = offsetChars ? draft.getSubStringLength(0, offsetChars) : 0;
-  return 42 + offset;
+  // SVG 测得的字宽已经包含完整字距。正文起点右移半个字距，光标仍以原点为基准。
+  return DRAFT_ORIGIN + offset;
 }
 
 function renderEditor(byId: ById, vm: HudModel) {
-  const x = showDraft(byId('draft'), vm, vm.splitGrips ? 636 : 716);
+  const width = vm.splitGrips ? 636 : 716;
+  const language = byId('language');
+  language.style.display = vm.english ? '' : 'none';
+  attribute(language, 'x', DRAFT_ORIGIN + width - 23);
+  const x = showDraft(byId('draft'), vm, width - (vm.english ? 70 : 0));
   const caret = byId('caret');
   caret.style.display = vm.ready ? '' : 'none';
   attribute(caret, 'x', x);
@@ -678,7 +708,7 @@ function renderLayerHint(bubble: SVGElement, vm: HudModel, hands: Hands | null |
   bubble.setAttribute('transform', hand
     ? `translate(${hand.x} ${hand.y}) scale(${hand.scale * (vm.candidateBar ? SINGLE_SCALE/.9 : 1)})`
     : vm.candidateBar ? `translate(400 ${SINGLE_Y}) scale(${SINGLE_SCALE/.9})` : `translate(${x} 438)`);
-  setText(find(bubble, '.layer-name'), hint.target === 'symbols2' ? '第二层' : '第一层');
+  setText(find(bubble, '.layer-name'), BUBBLE_NAMES[hint.target]);
 }
 
 function renderStatus(byId: ById, vm: HudModel, hands: Hands | null | undefined) {
@@ -726,19 +756,19 @@ function palette(style: CSSStyleDeclaration, value: unknown, dark: boolean) {
   style.setProperty('--pending', lowContrast ? fallback : hex);
 }
 
-// 按上下两块正方形存放目标层的图形，SteamVR 通过 UV 选择，按住时只改变空间位置。
+// SteamVR 通过 UV 选择目标层，按住时只改变空间位置。
 export function mountBubbleSheet(root: HTMLElement, color?: string) {
   const node = root.ownerDocument.createElement('div');
-  node.style.cssText = 'position:fixed;left:0;top:0;width:192px;height:384px;overflow:hidden;pointer-events:none';
+  node.style.cssText = `position:fixed;left:0;top:0;width:${BUBBLE_SIZE}px;height:${BUBBLE_SIZE * BUBBLE_TARGETS.length}px;overflow:hidden;pointer-events:none`;
   const scope = node.attachShadow({mode:'open'});
   scope.innerHTML = `<style>
     svg { display:block; width:100%; height:100%; }
     text { font-family:${FONT}; font-weight:500; dominant-baseline:central; text-anchor:middle; }
     ${BUBBLE_STYLE}
   </style>
-  <svg viewBox="-56 -56 112 224" xmlns="http://www.w3.org/2000/svg">
-    <g class="symbol-bubble">${bubbleContent('第一层')}</g>
-    <g class="symbol-bubble" transform="translate(0 112)">${bubbleContent('第二层')}</g>
+  <svg viewBox="-56 -56 112 ${112 * BUBBLE_TARGETS.length}" xmlns="http://www.w3.org/2000/svg">
+    ${BUBBLE_TARGETS.map((target, i) =>
+      `<g class="symbol-bubble" transform="translate(0 ${112 * i})">${bubbleContent(BUBBLE_NAMES[target])}</g>`).join('')}
   </svg>`;
   root.append(node);
   let current: boolean | undefined;
@@ -822,7 +852,7 @@ export function mountHud(root: HTMLElement, { layout, opacity = .94, highlight: 
       right.classList.toggle('changing-layer', vm.layerHint?.wheel === 'choices');
       renderLayerHint(byId('layer-bubble'), vm, hands);
     }
-    if (changed('guide', vm.copyNote, vm.swapButtons, vm.mode, vm.candidateBar, vm.instantSend, vm.splitGrips,
+    if (changed('guide', vm.copyNote, vm.swapButtons, vm.mode, vm.letters, vm.candidateBar, vm.instantSend, vm.splitGrips,
       vm.auxMode, composing(vm), vm.prediction)) guideLabels(scope,vm);
     const held = quick ? [] : vm.heldKeys ?? [];
     if (changed('held', ...held)) {
@@ -830,7 +860,7 @@ export function mountHud(root: HTMLElement, { layout, opacity = .94, highlight: 
         node.classList.toggle('pressed', held.includes(node.dataset['key'] ?? ''));
       });
     }
-    const entryChanged = changed('entry', vm.mode, vm.center, modeKey(vm), ...vm.left);
+    const entryChanged = changed('entry', vm.mode, vm.center, vm.english, vm.letters, modeKey(vm), ...vm.left);
     const choicesChanged = changed('choices', vm.auxMode, vm.page, vm.more, vm.candidateBar, vm.splitGrips, vm.prediction, ...vm.right);
     if (changed('swap', vm.swapSticks, vm.candidateBar)) {
       const single = !!vm.candidateBar;
@@ -877,7 +907,7 @@ export function mountHud(root: HTMLElement, { layout, opacity = .94, highlight: 
       if (!vm.candidateBar) highlight(right, vm.rightIndex);
       updateStrip(byId, vm, showCandidateList, choicesChanged || listChanged);
     }
-    if (changed('editor', vm.text, vm.caret, vm.ready, vm.splitGrips)) renderEditor(byId, vm);
+    if (changed('editor', vm.text, vm.caret, vm.ready, vm.splitGrips, vm.english)) renderEditor(byId, vm);
     if (changed('preedit', vm.composition, vm.dictation, vm.prediction, byId('strip').style.display)) renderPreedit(byId, vm);
     if (changed('status', vm.layerWheel, vm.copyNote, vm.feedback, vm.voicePhase, !!vm.text, composing(vm), vm.swapSticks,
       vm.rightDeclared, vm.rightAnalog) || choicesChanged || listChanged) renderStatus(byId, vm, hands);

@@ -158,6 +158,8 @@ function checkLayout(panel: Panel) {
     return layout;
   }
   const draft: Omit<HudModel, 'swapSticks'> = {
+    english: false,
+    letters: '',
     mode: 't9',
     auxMode: 'candidates',
     left: [...'23698741'],
@@ -607,8 +609,8 @@ function checkSheet(performanceMode: boolean) {
   const menu = required(required(stage.firstElementChild).shadowRoot);
   const near = (x: number, y: number) => Math.abs(x - y) < 0.15;
   if (
-    !near(bubble.width, width * 0.192) ||
-    !near(bubble.height, width * 0.384) ||
+    !near(bubble.width, width * 0.14) ||
+    !near(bubble.height, width * 0.7) ||
     !near(box.x, width * 0.2) ||
     !near(box.right, width) ||
     !near(box.bottom, height)

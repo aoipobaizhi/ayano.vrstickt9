@@ -337,7 +337,8 @@ export function start(ctx: MainContext, clock: Clock): void {
           kb.tell('act', { kind: 'key', code: 'Delete', shift: false });
           return true;
         }
-        if (snapshot && action.kind === 'text' && composing(state)) return false;
+        // 宿主可能已经开始拼音输入，但面板尚未收到更新。
+        if ((snapshot || current.hud?.english) && action.kind === 'text' && composing(state)) return false;
         kb.tell('act',action);
         return true;
       },

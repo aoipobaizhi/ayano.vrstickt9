@@ -299,7 +299,7 @@ test('精简显示保留长按和异常提示，提示到期后自动隐藏', ()
   flow.binding(true);
   flow.left(0, 0, 3100);
   flow.left(-0.8, 0.8, 3110);
-  assert.match(view().feedback, /短拨切换到符号.*长按.*第二层/);
+  assert.match(view().feedback, /短拨进入符号.*长按.*数字/);
 });
 
 test('传统双轮拨动只改选，回中保留，右扳机按引擎下标确认，编码变动取消旧手势', () => {
@@ -358,10 +358,8 @@ test('从左上进入符号与数字盘，数字 0、9 及左扳机返回', () =
   flow.tick(960);
   assert.ok(view().layerHint);
   flow.left(0, 0, 980);
-  assert.equal(view().mode, 'symbols2');
-  pad('right', 'trigger', true, 990);
-  pad('right', 'trigger', false, 991);
   assert.equal(view().mode, 'digits');
+  assert.equal(view().layerHint, null);
   pad('left', 'high', true, 1000);
   pad('left', 'low', true, 1010);
   pad('left', 'trigger', true, 1020);

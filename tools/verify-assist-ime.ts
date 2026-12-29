@@ -90,7 +90,7 @@ async function text(value: string) {
 async function verify(single: boolean) {
   await using extension = await createExtension(dataDir, appDir);
   const host = createHost(current(), {
-    candidateBar: single, swapSticks: true, swapButtons: false, dualGripSend: false, rightHoldSend: false,
+    candidateBar: single, swapSticks: true, swapButtons: false, dualGripSend: false, rightHoldSend: false, modeMs: 350,
   }, act, extension.remote);
   notify = state => host.kb.update(state);
   const set = single ? '/actions/vrstickright' : '/actions/vrstick';
@@ -120,6 +120,17 @@ async function verify(single: boolean) {
   }
   const confirm = () => tap('right', 'trigger');
   const hud = host.hud;
+  async function switchLanguage(english: boolean) {
+    stick();
+    stick(0);
+    for (let i = 0; i < 4; i++) {
+      await delay(100);
+      stick(0);
+    }
+    stick();
+    await drain();
+    assert.equal(hud().english, english);
+  }
   try {
     stick();
     await drain();
@@ -195,6 +206,23 @@ async function verify(single: boolean) {
     }
     const saved = (await request({ op: 'search', book: 'mine', query: '星狐小窝' })).hits?.[0];
     assert.ok(saved && saved.code === '946448942696');
+    // 先通过手柄实际输入大小写，再切回同一份词库。复用上一轮写入的自选词。
+    await switchLanguage(true);
+    for (const direction of [-2, 10 / 3]) { // GHI 组，左侧 H 和右下方 i
+      await enter('4');
+      assert.equal(hud().letters, 'GHI');
+      stick(direction);
+      stick();
+      await drain();
+    }
+    assert.equal(current().text, 'Hi');
+    assert.equal(current().composition, '');
+    await switchLanguage(false);
+    await enter(saved.code);
+    assert.equal(hud().selected, saved.word);
+    await confirm();
+    assert.equal(current().text, 'Hi星狐小窝');
+    await clear();
     await text('欢迎来到');
     await enter(saved.code);
     assert.equal(hud().selected, '星狐小窝', current().composition);
@@ -234,7 +262,7 @@ async function verify(single: boolean) {
     }
     assert.deepEqual(extension.logs, []);
     assert.equal(host.clipboardReads, 0);
-    console.log('通过', single ? '单轮盘' : '双轮盘', '真实键盘、连续联想、两段退格、选词、学习与自选词');
+    console.log('通过', single ? '单轮盘' : '双轮盘', '真实键盘、中英文混输、连续联想、两段退格、选词、学习与自选词');
     return extension.root;
   } finally {
     notify = undefined;
@@ -255,6 +283,7 @@ try {
     const uses = db.prepare('SELECT uses FROM habits WHERE preceding=? AND word=? AND code=?');
     assert.equal(uses.get('你好', '啊', '')?.['uses'], 2);
     assert.equal(uses.get('等我', '一下', '')?.['uses'], 2);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM habits WHERE word GLOB '*[a-zA-Z]*'").get()?.['n'], 0);
     assert.equal(db.prepare('PRAGMA integrity_check').get()?.['integrity_check'], 'ok');
     console.log('通过 SQLite 词频和完整性检查');
   } finally { db.close(); }

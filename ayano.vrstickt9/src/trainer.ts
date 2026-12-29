@@ -1,5 +1,5 @@
 import { mountHud } from './hud.ts';
-import { createInput } from './input.ts';
+import { createInput, entryAngle, entrySlot } from './input.ts';
 import type { AssistClient } from './adapter.ts';
 import type { AuxMode, Hand, HudModel, InputAction, InputFlow, InputMode, SettingKey, VoiceCommand } from './input.ts';
 import { systemClock } from './clock.ts';
@@ -7,6 +7,7 @@ import { systemClock } from './clock.ts';
 export interface TrainerOptions {
   assist?: AssistClient | undefined;
   quickButton?: HTMLButtonElement | null;
+  onLanguage?(english: boolean): void;
   onQuick?(open: boolean): void;
   onTheme?(dark: boolean): void;
   onKeyGuide?(show: boolean): void;
@@ -205,6 +206,8 @@ const VIEW = `
     .meta {display:block} .meta span {display:block;font-size:12px}
   }
   @media(prefers-reduced-motion:reduce) { .scene .hud {transition:none} }
+  .key-pop{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-100%);padding:6px 12px;border-radius:10px;white-space:nowrap;font-size:13px;background:#192937;color:white;box-shadow:0 4px 14px #00173024}
+  .key-pop[hidden]{display:none}
 </style>
 <main tabindex="-1" aria-label="Ayanoo九键输入法离线练习">
   <div class="wrap">
@@ -221,7 +224,8 @@ const VIEW = `
       </div>
       <div class="lesson" aria-live="polite">
         <span id="tip">用摇杆选词，按右扳机或空格确认</span>
-        <span class="note">试试 <code>64426</code> + <code>空格</code> 输入「你好」</span>
+        <span class="note" id="chinese-note">试试 <code>64426</code> + <code>空格</code> 输入「你好」</span>
+        <span class="note" id="english-note" hidden>试试 <code>2</code> + <code>6</code> 输入「A」</span>
       </div>
     </section>
     <section class="practice">
@@ -243,12 +247,12 @@ const VIEW = `
           <button data-key="right-high"><kbd>B</kbd><span>取消</span></button>
           <button data-key="right-grip"><kbd>握把</kbd><span>模拟发送</span></button>
         </section>
-        <button data-key="mode"><kbd>↖ 1</kbd><span>短按数字 · 长按二层符号</span></button>
+        <button data-key="mode"><kbd>↖ 1</kbd><span>短按切换符号或数字 · 长按打开数字盘</span></button>
       </div>
       <output id="copy-result" aria-live="polite" hidden></output>
       <p class="help" id="quick-help"></p>
       <p class="help simulation">按住左扳机 0.65 秒可模拟复制全文，不会改动剪贴板。</p>
-      <p class="help" id="symbol-guide">按住任一符号或拼音盘左上角，等气泡出现后松开摇杆即可换层。移到其他方向可取消换层。</p>
+      <p class="help" id="symbol-guide">长按 ABC 切换中英文，长按 1 打开数字盘。按住任一标点，看到气泡后松开即可换层。轮盘下方的按键图标也支持点击和长按。</p>
       <details id="symbol-editor">
         <summary>编辑两层符号<span>仅本次练习</span></summary>
         <p class="help">从正上方起顺时针排列。可输入表情或多个字符，留空使用默认符号。</p>
@@ -261,7 +265,7 @@ const VIEW = `
   </div>
 </main>`;
 
-export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, onTheme, onKeyGuide, onCandidateBar }: TrainerOptions = {}) {
+export function mountTrainer(root: HTMLElement, { assist, quickButton, onLanguage, onQuick, onTheme, onKeyGuide, onCandidateBar }: TrainerOptions = {}) {
   const frame = document.createElement('div');
   frame.style.cssText = 'height:100%;min-height:0';
   root.append(frame);
@@ -279,9 +283,23 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
   const segmenter = new Intl.Segmenter('zh', {granularity:'grapheme'});
   const hud = mountHud(stage);
   const display = required(stage.firstElementChild?.shadowRoot, '.hud');
-  const voiceHint = element<SVGElement>(display, '[data-key="left-grip"] .press-mark');
-  // 左轮拖出预览画布后，仍允许按住下方的握把图标模拟语音输入。
-  voiceHint.style.pointerEvents = 'visible';
+  const hoverStyle = document.createElement('style');
+  hoverStyle.textContent = `
+    .wheel .sector.peek:not(.active) .wedge,.wheel .hub.peek:not(.active) .core {display:inline;fill:var(--pick);fill-opacity:.12;stroke:none}
+    .key-guide .peek:not(.pressed) .press-mark{opacity:.65}
+    #voice-key.peek .cap{fill:#899fb4;fill-opacity:.25}
+    #quick-guide .peek{opacity:.58}
+    .key-guide [data-key] .press-mark, #voice-key .cap {pointer-events:all;cursor:pointer}
+    .key-guide [data-key] *:not(.press-mark),#voice-key .mic {pointer-events:none}
+    #caret{animation:blink 1.55s ease-in-out infinite}
+    @keyframes blink{0%,30%,100%{opacity:1}65%{opacity:.56}}
+    @media (prefers-reduced-motion:reduce){ #caret{animation:none} }
+  `;
+  display.append(hoverStyle);
+  const pop = document.createElement('div');
+  pop.className = 'key-pop';
+  pop.hidden = true;
+  main.append(pop);
   const abort = new AbortController();
   function listen<K extends keyof HTMLElementEventMap>(
     node: HTMLElement, event: K, fn: (event: HTMLElementEventMap[K]) => void
@@ -508,7 +526,13 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
     }
     const menuChanged = !!current?.quick !== !!vm.quick;
     const layoutChanged = candidateBar !== vm.candidateBar;
-    const unchanged = !menuChanged && !layoutChanged && mode === vm.mode && current?.auxMode === vm.auxMode &&
+    if (current?.english !== vm.english) {
+      el('#chinese-note').hidden = vm.english;
+      el('#english-note').hidden = !vm.english;
+      onLanguage?.(vm.english);
+    }
+    const unchanged = current?.english === vm.english && current?.letters === vm.letters && current?.feedback === vm.feedback &&
+      !menuChanged && !layoutChanged && mode === vm.mode && current?.auxMode === vm.auxMode &&
       current?.composition === vm.composition && current?.text === vm.text &&
       current?.voicePhase === vm.voicePhase && current?.quick?.confirm === vm.quick?.confirm;
     const bubbleChanged = vm.layerHint?.wheel !== current?.layerHint?.wheel;
@@ -521,7 +545,7 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
       positionHands();
       onCandidateBar?.(candidateBar);
     } else if (bubbleChanged) followBubble();
-    if (menuChanged) showQuick(!!vm.quick);
+    if (menuChanged) { peek(null); showQuick(!!vm.quick); }
     if (unchanged) return;
     mode = vm.mode;
     const tip = el('#tip');
@@ -539,7 +563,7 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
     const numbers = mode === 'digits' || vm.auxMode === 'digits';
     const singleSymbols = candidateBar && (mode === 'symbols' || mode === 'symbols2');
     const names = { t9:'拼音', candidates:'选词', digits:'数字', symbols:'一层符号', symbols2:'二层符号' };
-    const entry = names[mode], aux = candidateBar ? '摇杆空闲' : names[vm.auxMode] + '摇杆';
+    const entry = vm.letters || (vm.english && mode === 't9' ? '英文' : names[mode]), aux = candidateBar ? '摇杆空闲' : names[vm.auxMode] + '摇杆';
     const [prev, next] = swapButtons ? ['A','B'] : ['X','Y'];
     const keys = prev + ' / ' + next;
     el('#left-stick').textContent = swapSticks ? aux : entry + '摇杆';
@@ -549,16 +573,17 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
     label('left-high', numbers ? '输入 0' : digits ? (candidateBar ? '下一个词' : '下一页') : '右移');
     label('right-low', '退格');
     label('right-high', '取消');
-    label('left-trigger', mode === 't9' ? '5 · 长按复制' : '返回 · 长按复制');
+    label('left-trigger', mode === 't9' && !vm.letters ? '5 · 长按复制' : '返回 · 长按复制');
     label('right-trigger', digits ? '确认选词' : singleSymbols ? '切换数字' : '空格');
     label('right-grip', vm.instantSend ? '模拟发送' : '长按发送');
     const shortMode = candidateBar || numbers ? '符号' : '数字';
-    const longMode = vm.auxMode === 'symbols2' ? '一层符号' : '二层符号';
-    label('mode', '短按打开' + shortMode + '盘 · 长按切到第' + longMode);
-    buttonOf('mode').hidden = mode !== 't9';
-    buttonOf('mode').disabled = mode !== 't9' || !!digits;
+    label('mode', shortMode === '数字' ? '打开数字盘' : '短按符号 · 长按数字');
+    buttonOf('mode').hidden = mode !== 't9' || !!vm.letters;
+    buttonOf('mode').disabled = mode !== 't9' || !!digits || !!vm.letters;
     if (vm.voicePhase === 'listening') tip.textContent = '模拟语音 · 松开左握把将示例文字插入草稿';
     else if (vm.voicePhase === 'processing') tip.textContent = '正在模拟语音识别';
+    else if (vm.feedback && mode !== 'digits') tip.textContent = vm.feedback;
+    else if (vm.letters) tip.textContent = '左侧大写，右侧小写。点轮心返回，也可按数字键从正上方顺时针选字母。';
     else if (digits) {
       tip.textContent = candidates.length
         ? (candidateBar ? '用 ' + keys + ' 或 ← → 逐词选择'
@@ -566,12 +591,13 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
         : '示例词库中没有匹配项，按 ' + (swapButtons ? 'Y' : 'B') + ' 取消';
     } else if (numbers) {
       tip.textContent = candidateBar
-        ? '数字盘 · ' + prev + ' 输入 9，' + next + ' 输入 0，按左扳机返回拼音盘'
+        ? '数字盘 · ' + prev + ' 输入 9，' + next + ' 输入 0，按左扳机返回主盘'
         : '用小键盘输入数字，按主键盘的 1 切回符号盘';
-    } else if (singleSymbols) tip.textContent = '第' + entry + ' · 按右扳机打开数字盘，按左扳机返回拼音盘';
+    } else if (singleSymbols) tip.textContent = '第' + entry + ' · 按右扳机打开数字盘，按左扳机返回主盘';
     else if (vm.auxMode === 'symbols2') tip.textContent = '二层符号 · 方向键输入符号，短按 1 切换数字';
+    else if (vm.english) tip.textContent = '先选字母组，再选字母。长按 ABC 切回中文。';
     else if (text) tip.textContent = vm.instantSend ? '按右握把模拟发送' : '按住右握把，进度条走满后松开';
-    else tip.textContent = candidateBar ? '用数字键输入拼音。短按 1 打开符号盘，长按 1 进入第二层。'
+    else tip.textContent = candidateBar ? '用数字键输入拼音。短按 1 打开符号盘，长按 1 打开数字盘。'
       : '数字键输入拼音 · 方向键输入符号，按 1 切换数字';
   }
   function animate(now: number) {
@@ -586,7 +612,7 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
     copyResult.textContent = '';
     start();
   }
-  function start(initialMode: InputMode | null = 't9', initialAuxMode: AuxMode = 'symbols') {
+  function start(initialMode: InputMode | null = 't9', initialAuxMode: AuxMode = 'symbols', initialEnglish = current?.english ?? false) {
     if (disposed) return;
     clearControls();
     flow?.dispose();
@@ -596,7 +622,7 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
     stage.style.cursor = '';
     flow = createInput({ draw, act, assist, voice, copy, setSetting, dark, symbolRows, splitGrips:true, initialMode: initialMode ?? 't9', swapSticks, swapButtons, candidateBar,
       auxiliaryPad:true, initialAuxMode: initialAuxMode === 'candidates' ? 'symbols' : initialAuxMode, showKeyGuide, performanceMode,
-      leftInnerPct:20, leftOuterPct:47, rightInnerPct:20, rightOuterPct:65, sendMs:500,
+      initialEnglish, leftInnerPct:20, leftOuterPct:47, rightInnerPct:20, rightOuterPct:65, sendMs:500,
       instantSend:!holdSend.checked, slice:async () => ({items:[],next:null}) });
     update();
     positionHands();
@@ -620,7 +646,8 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
     if (hand === 'right' && !swapSticks) return flow.signal({kind:'tilt',slot});
     const axis = hand === 'right' ? flow.right : flow.left;
     if (slot === null) return axis(0,0,systemClock.now());
-    const angle = slot*Math.PI/4;
+    const angle = !current?.quick && hand === (swapSticks ? 'right' : 'left')
+      ? entryAngle(slot,current?.letters) : slot*Math.PI/4;
     axis(Math.sin(angle), Math.cos(angle), systemClock.now());
   }
   function press(key: string, down: boolean) {
@@ -672,7 +699,7 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
   function arrowVector() {
     const x = Number(arrows.has('ArrowRight')) - Number(arrows.has('ArrowLeft'));
     const y = Number(arrows.has('ArrowUp')) - Number(arrows.has('ArrowDown'));
-    stick(arrowHand, x || y ? slotOf(x,y) : null);
+    stick(arrowHand, x || y ? wheelSlot(x,y,arrowHand) : null);
   }
   function controlOf(code: string) {
     if (current?.quick) {
@@ -689,6 +716,10 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
     if (keyboard[code]) return keyboard[code];
     if (!/^(Digit|Numpad)\d$/.test(code)) return null;
     const digit = code.slice(-1);
+    if (current.letters) {
+      const index = Number(digit) - 1;
+      return index >= 0 && index < current.left.length ? 'wheel:' + index : null;
+    }
     if (code.startsWith('Numpad') && current.auxMode === 'digits') {
       if (digit === '9') return physical('left-low');
       if (digit === '0') return physical('left-high');
@@ -757,7 +788,6 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
     if (!(event.relatedTarget instanceof Node) || !main.contains(event.relatedTarget)) cancelControls();
   });
 
-  const slotOf = (x: number, y: number) => (Math.round(Math.atan2(x, y)*4/Math.PI)+8)%8;
   function xy(ev: PointerEvent): [number, number] {
     const bounds = stage.getBoundingClientRect();
     const scale = Math.min(bounds.width/800, bounds.height/716);
@@ -770,9 +800,76 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
     return ev.clientX >= rect.left-pad && ev.clientX <= rect.right+pad &&
       ev.clientY >= rect.top-pad && ev.clientY <= rect.bottom+pad;
   }
+  const guideKeys = [...display.querySelectorAll<SVGGElement>('.key-guide [data-hand] [data-key]')].map(node => ({
+    key: required(node.dataset['key'], 'data-key'), node,
+    mark: element<SVGRectElement>(node, '.press-mark'),
+  }));
+  const voiceCap = element<SVGRectElement>(display, '#voice-key .cap');
+  const quickKeys = [...display.querySelectorAll<SVGGElement>('#quick-guide > g')];
+  function guideTarget(ev: PointerEvent) {
+    if (current.quick) {
+      for (const [i,node] of quickKeys.entries()) {
+        const rect = node.getBoundingClientRect();
+        if (!rect.width || Math.abs(ev.clientX-rect.left-rect.width/2) > rect.width*.77 ||
+            Math.abs(ev.clientY-rect.top-rect.height/2) > rect.height*.93) continue;
+        const key = i === 0 ? (ev.clientY < rect.top+rect.height/2 ? 'quick-up' : 'quick-down')
+          : i === 1 ? 'right-low' : physical('right-high');
+        return {node,key,mark:node};
+      }
+      return;
+    }
+    if (current.splitGrips && hit(ev,voiceCap)) {
+      return {node:required(voiceCap.parentElement,'voice'),key:'left-grip',mark:voiceCap};
+    }
+    if (!showKeyGuide) return;
+    for (const key of guideKeys) {
+      const r = key.mark.getBoundingClientRect();
+      if (r.width && Math.abs(ev.clientX-r.left-r.width/2)<=r.width*.565 &&
+          Math.abs(ev.clientY-r.top-r.height/2)<=r.height*.64) return key;
+    }
+    return;
+  }
   function voiceTarget(ev: PointerEvent) {
-    return current?.splitGrips && (hit(ev,display.querySelector('#voice-key .cap')) ||
-      (showKeyGuide && hit(ev,voiceHint)));
+    return current.splitGrips && hit(ev, voiceCap);
+  }
+  let hovered: Element | null = null;
+  function peek(node: Element | null, message = '') {
+    if (hovered !== node) {
+      hovered?.classList.remove('peek');
+      hovered = node;
+      node?.classList.add('peek');
+    }
+    pop.hidden = !message;
+    if (message && node) {
+      pop.textContent = message;
+      const r = node.getBoundingClientRect();
+      const half = pop.offsetWidth/2+8;
+      pop.style.left = Math.max(half,Math.min(innerWidth-half,r.x+r.width/2))+'px';
+      pop.style.top = (r.top-8)+'px';
+    }
+  }
+  function describeKey(key: string) {
+    if (current.quick) return key === 'quick-up' ? '上一项' : key === 'quick-down' ? '下一项' :
+      key === 'right-low' ? '确定' : '退出';
+    if (key === physical('right-high')) return '取消 · 长按打开快捷设置';
+    if (key === 'left-grip') return '按住模拟语音输入';
+    if (key === 'right-grip') return current.instantSend ? '模拟发送' : '长按 0.5 秒模拟发送';
+    return element(buttonOf(key),'span').textContent ?? '';
+  }
+  function wheelSlot(dx: number, dy: number, hand: Hand, previous: number | null = null) {
+    return entrySlot(dx,dy,hand === (swapSticks ? 'right' : 'left') ? current.letters : '',previous);
+  }
+  function hoverWheel(ev: PointerEvent) {
+    const [x,y] = xy(ev);
+    for (const w of wheels) {
+      if (w.area.hidden) continue;
+      const dx = x-w.cx, dy = w.cy-y, radius = Math.hypot(dx,dy);
+      if (radius>wheelRadius()) continue;
+      const slot = wheelSlot(dx,dy,w.hand);
+      const cell = radius < wheelRadius()*62/199 ? '.hub' : '.sector:nth-of-type('+(slot+1)+')';
+      return display.querySelector('.'+w.role+' '+cell);
+    }
+    return null;
   }
   function quickTarget(ev: PointerEvent): QuickTarget | null {
     if (hit(ev,display.querySelector('#quick-close rect'))) return 'close';
@@ -817,16 +914,22 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
     }
   }
   function drag(ev: PointerEvent) {
-    if (current.quick) {
-      const index = quickTarget(ev);
-
-      stage.style.cursor = index != null ? 'pointer' : '';
-      flow.point(index);
-      return;
-    }
     const p = pointers.get(ev.pointerId);
     if (!p || !('hand' in p)) {
-      stage.style.cursor = voiceTarget(ev) || barTarget(ev) ? 'pointer' : '';
+      if (p && 'key' in p) return;
+      const guide = guideTarget(ev);
+      if (guide) {
+        stage.style.cursor = 'pointer';
+        peek(guide.node,describeKey(guide.key));
+      } else if (current.quick) {
+        peek(null);
+        const index = quickTarget(ev);
+        stage.style.cursor = index != null ? 'pointer' : '';
+        flow.point(index);
+      } else {
+        stage.style.cursor = barTarget(ev) ? 'pointer' : '';
+        peek(hoverWheel(ev));
+      }
       return;
     }
     const [x,y] = xy(ev);
@@ -838,14 +941,25 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
       return;
     }
     const dx = x - p.cx, dy = p.cy - y;
-    if (Math.hypot(dx,dy) < 56) return;
-    const slot = slotOf(dx,dy);
+    if (Math.hypot(dx,dy) < wheelRadius()*62/199) return;
+    const slot = wheelSlot(dx,dy,p.hand,p.slot);
     if (slot === p.slot) return;
     p.slot = slot;
     stick(p.hand,slot);
   }
+  listen(stage,'contextmenu',ev=>ev.preventDefault());
   listen(stage,'pointerdown',ev => {
     if (ev.button !== 0) return;
+    peek(null);
+    const guide = guideTarget(ev);
+    if (guide) {
+      ev.preventDefault();
+      main.focus({preventScroll:true});
+      if (ev.isTrusted) stage.setPointerCapture(ev.pointerId);
+      pointers.set(ev.pointerId,{key:guide.key});
+      press(guide.key,true);
+      return;
+    }
     if (current.quick) {
       ev.preventDefault();
       main.focus({preventScroll:true});
@@ -856,20 +970,14 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
       return;
     }
     const [x,y] = xy(ev);
-    const mic = voiceTarget(ev);
     const target = barTarget(ev);
     const distance = (w: Wheel) => Math.hypot(x-w.cx,y-w.cy);
     const wheel = wheels.filter(w => !w.area.hidden && distance(w)<=wheelRadius())
       .sort((a,b) => distance(a)-distance(b))[0];
-    if (!mic && !target && (!wheel || [...pointers.values()].some(p => 'hand' in p && p.hand === wheel.hand))) return;
+    if (!target && (!wheel || [...pointers.values()].some(p => 'hand' in p && p.hand === wheel.hand))) return;
     ev.preventDefault();
     main.focus({preventScroll:true});
     if (ev.isTrusted) stage.setPointerCapture(ev.pointerId);
-    if (mic) {
-      pointers.set(ev.pointerId,{key:'left-grip'});
-      press('left-grip',true);
-      return;
-    }
     if (target) {
       pointers.set(ev.pointerId,{target});
       return;
@@ -890,11 +998,12 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
     }
   });
   listen(stage,'pointermove',drag);
-  listen(stage,'pointerleave',() => { if (current.quick) flow.point(null); });
+  listen(stage,'pointerleave',() => { peek(null); if (current.quick) flow.point(null); });
   function releasePointer(ev: PointerEvent) {
     const p = pointers.get(ev.pointerId);
     if (!p) return;
     pointers.delete(ev.pointerId);
+    peek(null);
     if ('moving' in p) {
       stage.classList.toggle('moving',[...pointers.values()].some(other => 'moving' in other));
     } else if ('quick' in p) {
@@ -987,6 +1096,12 @@ export function mountTrainer(root: HTMLElement, { assist, quickButton, onQuick, 
     },
     swap,
     toggleBar,
+    toggleLanguage() {
+      if (current.quick) return;
+      cancelControls();
+      flow.toggleLanguage();
+      main.focus({preventScroll:true});
+    },
     refreshAssist() { flow.refreshAssist(); },
     focus() { main.focus({ preventScroll: true }); },
     setHighlight: hud.setHighlight,

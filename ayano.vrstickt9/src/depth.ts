@@ -2,6 +2,7 @@ import type {
   Caller, CanvasFeed, PanelPageState, Serving, XrFrame, XrHand, XrHandle, XrLayer, XrLayerState, XrPlace, XrVec3,
 } from '@konkon-lab/foxpanel-sdk';
 import type { HudModel, QuickModel } from './input.ts';
+import { BUBBLE_SIZE, BUBBLE_TARGETS } from './bubbles.ts';
 import type { Config, DisplayModel, HudRelay, MainContext } from './types.ts';
 import {
   compactLayout, displayProfile, hudPlacement, HAND_AT, HAND_PIXEL, HEAD_PIXEL, sheetProfile,
@@ -28,16 +29,16 @@ export interface Depth {
 
 const ENTRY = 'canvas.js';
 const KEY = 'symbol-layer';
-const TILE = 192;
-// 同一画布左侧是两个气泡，右侧是菜单。两者互斥，复用一个悬浮层。
+// 气泡与菜单互斥，复用一个悬浮层。
 const SHEET_W = 1000, SHEET_H = 716, MENU_X = 200;
 const MENU_SCALE = .945;
 const WHEEL_Y = 438;
 // 气泡向头显浮出 32 毫米，长按期间保持与轮心的距离。
 const BUBBLE_LIFT = .032;
 const MENU_BOUNDS: Bounds = [MENU_X / SHEET_W, 0, 1, 1];
-const FIRST_BOUNDS: Bounds = [0, 0, TILE / SHEET_W, TILE / SHEET_H];
-const SECOND_BOUNDS: Bounds = [0, TILE / SHEET_H, TILE / SHEET_W, 2 * TILE / SHEET_H];
+const BUBBLE_BOUNDS = new Map(BUBBLE_TARGETS.map((target, i): [string, Bounds] => [
+  target, [0, i * BUBBLE_SIZE / SHEET_H, BUBBLE_SIZE / SHEET_W, (i + 1) * BUBBLE_SIZE / SHEET_H],
+]));
 let nextMenu = 0;
 
 type Matrix = readonly [
@@ -277,7 +278,8 @@ function createSpatial(ctx: MainContext, handle: Layers, config: Partial<Config>
       return showLayer('menu/' + ticket, place, layout.width * HEAD_PIXEL * MENU_SCALE, MENU_BOUNDS, state);
     }
     const hint = vm?.layerHint;
-    if (!vm || !hint || !['symbols', 'symbols2'].includes(hint.target) || !['entry', 'choices'].includes(hint.wheel) ||
+    const bounds = hint && BUBBLE_BOUNDS.get(hint.target);
+    if (!vm || !hint || !bounds || !['entry', 'choices'].includes(hint.wheel) ||
         (vm.candidateBar && hint.wheel !== 'entry')) return hide();
 
     const left = (hint.wheel === 'entry') !== !!vm.swapSticks;
@@ -286,7 +288,6 @@ function createSpatial(ctx: MainContext, handle: Layers, config: Partial<Config>
     const centerX = vm.candidateBar ? 400 : left ? 204 : 596;
     const id = [hand ?? centerX, !!vm.candidateBar, hint.slot, hint.target].join('/');
     const place = bubblePlane(snapshot.poses, layout, centerX, hand, vm.candidateBar ? 427 : WHEEL_Y);
-    const bounds = hint.target === 'symbols2' ? SECOND_BOUNDS : FIRST_BOUNDS;
     return showLayer(id, place, vm.candidateBar ? singleMeters : layer.meters, bounds, state);
   }
 
